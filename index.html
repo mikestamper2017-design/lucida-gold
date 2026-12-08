@@ -50,6 +50,75 @@
       overflow: hidden;
     }
 
+    /* Pure Trace Mode: hide chrome & dock */
+    #app.trace-only #top-bar,
+    #app.trace-only #bottom-dock,
+    #app.trace-only #hud-top {
+      display: none;
+    }
+
+    #exit-trace-btn {
+      display: none;
+      position: fixed;
+      top: calc(12px + var(--safe-top));
+      right: 12px;
+      z-index: 50;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: rgba(15, 18, 24, 0.86);
+      border: 1px solid var(--gold);
+      color: #fde68a;
+      font-size: 12px;
+      font-weight: 700;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    }
+
+    #app.trace-only #exit-trace-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    /* Compact Floating Opacity Bar in Trace Only Mode */
+    #trace-float-opacity {
+      display: none;
+      position: fixed;
+      bottom: calc(14px + var(--safe-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      width: min(340px, calc(100% - 24px));
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(15, 18, 24, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    #app.trace-only #trace-float-opacity {
+      display: flex;
+    }
+
+    #trace-float-opacity .btn {
+      height: 28px;
+      padding: 0 8px;
+      font-size: 11px;
+      border-radius: 999px;
+    }
+
+    #trace-float-opacity .val-readout {
+      min-width: 34px;
+      font-size: 11px;
+    }
+
     /* Top Bar */
     #top-bar {
       position: relative;
@@ -233,6 +302,10 @@
       border: 1px solid var(--gold);
       backdrop-filter: blur(12px);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    #app.trace-only #tile-bar.visible {
+      bottom: calc(64px + var(--safe-bottom));
     }
 
     #tile-bar.visible {
@@ -437,6 +510,17 @@
     <!-- Hidden File Input -->
     <input type="file" id="photo-input" accept="image/*" />
 
+    <!-- Exit Pure Trace Mode Floating Button -->
+    <button type="button" id="exit-trace-btn" data-action="exit-trace-only">✕ Controls</button>
+
+    <!-- Compact Floating Opacity Bar (Visible in Trace Only Mode) -->
+    <div id="trace-float-opacity">
+      <span class="strip-label">Opacity</span>
+      <input type="range" id="trace-opacity-slider" min="0" max="100" value="55" />
+      <span class="val-readout" id="trace-opacity-readout">55%</span>
+      <button type="button" class="btn" id="btn-trace-blink" data-action="toggle-blink">👁</button>
+    </div>
+
     <!-- Top Bar -->
     <header id="top-bar">
       <div class="top-group">
@@ -489,6 +573,7 @@
         <input type="range" id="opacity-slider" min="0" max="100" value="55" />
         <span class="val-readout" id="opacity-readout">55%</span>
         <button type="button" class="btn" id="btn-blink" data-action="toggle-blink">👁 Blink</button>
+        <button type="button" class="btn btn-gold" id="btn-trace-only" data-action="enter-trace-only">⛶ Trace Only</button>
       </div>
 
       <!-- Tab Bar -->
@@ -505,7 +590,7 @@
         <!-- TRACE TAB -->
         <div class="tab-panel active" id="panel-trace">
           <div class="control-row">
-            <span class="row-caption">Suggested Layout &amp; Spiral Guides</span>
+            <span class="row-caption">Suggested Layout, Perspective Lock &amp; Guides</span>
             <button type="button" class="btn btn-gold" data-action="re-suggest">✦ Re-Suggest Layout</button>
             <button type="button" class="btn" data-action="reset-transform">↺ Center Fit</button>
             <button type="button" class="btn active" id="btn-spiral-toggle" data-action="toggle-spiral">🌀 Spiral: On</button>
@@ -520,7 +605,7 @@
             <button type="button" class="btn" id="btn-block-size" data-action="cycle-block-size">Scale: Med</button>
           </div>
           <div class="control-row">
-            <span class="status-note" id="layout-hint"><strong>Organic</strong> smooths fine detail into tonal shapes with contour lines; <strong>Grid</strong> shows geometric block cells.</span>
+            <span class="status-note" id="layout-hint">Tap <strong>⛶ Trace Only</strong> to hide bars and lock perspective while sketching.</span>
           </div>
         </div>
 
@@ -578,6 +663,7 @@
         { key: 'bold', label: 'Bold Masses', cols: 16, smoothRadius: 3, contourStep: 4 }
       ];
 
+      const appEl = document.getElementById('app');
       const state = {
         img: null,
         imgWidth: 0,
@@ -585,6 +671,8 @@
         opacity: 0.55,
         blinkHidden: false,
         locked: false,
+        traceOnly: false,
+        lockedBeforeTraceOnly: false,
         activeTab: 'trace',
         drawerCollapsed: false,
         orientation: 'portrait', // 'portrait' | 'landscape'
@@ -594,29 +682,23 @@
         spiralFlipH: false,
         spiralFlipV: false,
         spiralRot: 0,
-        // Value & shape simplification overlay
         showBlockValues: false,
         shapeStyle: 'organic', // 'organic' | 'grid'
-        valueSteps: 3, // 3, 4, or 5
-        blockSizeIndex: 1, // 0: Fine, 1: Med, 2: Bold Masses
-        // Photo transform relative to frame center
+        valueSteps: 3,
+        blockSizeIndex: 1,
         panX: 0,
         panY: 0,
         scale: 1,
-        // Subject target in normalized photo coordinates (0..1, 0..1)
         targetMode: false,
         subjectTarget: { x: 0.5, y: 0.45 },
         suggestedFocalPoint: { x: 0.5, y: 0.45 },
         hasSuggestedLayout: false,
-        // Large canvas grid
-        gridMode: 'full', // 'full' | '2x2' | '3x3'
+        gridMode: 'full',
         activeTile: 0,
-        // Camera
         cameraActive: false,
         facingMode: 'environment',
         stream: null,
         torchOn: false,
-        // Alignment state
         isLockedOnEye: false
       };
 
@@ -629,6 +711,8 @@
       const emptyPrompt = document.getElementById('empty-prompt');
       const opacitySlider = document.getElementById('opacity-slider');
       const opacityReadout = document.getElementById('opacity-readout');
+      const traceOpacitySlider = document.getElementById('trace-opacity-slider');
+      const traceOpacityReadout = document.getElementById('trace-opacity-readout');
       const drawerBody = document.getElementById('drawer-body');
       const tileBar = document.getElementById('tile-bar');
       const tileProgressLabel = document.getElementById('tile-progress-label');
@@ -657,7 +741,7 @@
 
       function getCompositionFrame() {
         const rect = stage.getBoundingClientRect();
-        const pad = 16;
+        const pad = state.traceOnly ? 8 : 16;
         const availW = Math.max(80, rect.width - pad * 2);
         const availH = Math.max(80, rect.height - pad * 2);
 
@@ -809,6 +893,8 @@
           photoInput.click();
           return;
         }
+        if (state.locked) return;
+
         state.gridMode = 'full';
         tileBar.classList.remove('visible');
         rebuildTileButtons();
@@ -854,7 +940,6 @@
         render();
       }
 
-      // Render simplified value & shape overlay (Organic masses + contour lines OR Grid cells)
       function drawValueSimplificationOverlay(frame, pRect) {
         if (!state.img || !state.showBlockValues || state.blinkHidden || state.opacity <= 0) return;
 
@@ -863,7 +948,6 @@
         const alphaStrength = Math.min(0.95, Math.max(0.38, state.opacity + 0.16));
 
         if (state.shapeStyle === 'organic') {
-          // Sample at moderate resolution so value masses & curves stay organic and smooth
           const w = Math.max(48, Math.min(140, Math.round(frame.w * 0.42)));
           const h = Math.max(48, Math.min(140, Math.round(frame.h * 0.42)));
 
@@ -871,7 +955,6 @@
           sampleCanvas.height = h;
           sampleCtx.clearRect(0, 0, w, h);
 
-          // Blur slightly during sampling to suppress fine texture/grain before value grouping
           const blurPx = blockSpec.smoothRadius * 1.4;
           sampleCtx.filter = `blur(${blurPx.toFixed(1)}px)`;
           const relX = ((pRect.x - frame.x) / frame.w) * w;
@@ -894,7 +977,6 @@
             buckets[i] = Math.min(steps - 1, Math.floor((luma / 256) * steps));
           }
 
-          // Majority-neighbor smoothing pass to merge isolated speckles into organic shapes
           const smoothed = new Uint8Array(buckets);
           const passes = blockSpec.smoothRadius;
           for (let p = 0; p < passes; p++) {
@@ -924,7 +1006,6 @@
             buckets.set(smoothed);
           }
 
-          // Build quantized tonal image on offscreen canvas and upscale smoothly with bilinear filtering
           organicCanvas.width = w;
           organicCanvas.height = h;
           const outImg = organicCtx.createImageData(w, h);
@@ -958,7 +1039,6 @@
           ctx.globalAlpha = alphaStrength;
           ctx.drawImage(organicCanvas, frame.x, frame.y, frame.w, frame.h);
 
-          // Trace organic shape contour lines where adjacent value bands meet
           const step = blockSpec.contourStep;
           const cellW = frame.w / w;
           const cellH = frame.h / h;
@@ -994,7 +1074,6 @@
           return;
         }
 
-        // Grid block mode
         const cols = blockSpec.cols;
         const cellSize = Math.max(8, frame.w / cols);
         const gridCols = Math.max(2, Math.ceil(frame.w / cellSize));
@@ -1160,9 +1239,9 @@
           }
         } else {
           alignmentPill.classList.remove('locked');
-          alignmentText.textContent = state.targetMode
-            ? 'Tap Subject to Override Focal Pin'
-            : 'Drag / Zoom to Override Layout';
+          alignmentText.textContent = state.locked
+            ? '🔒 Perspective Locked'
+            : (state.targetMode ? 'Tap Subject to Override Focal Pin' : 'Drag / Zoom to Override Layout');
         }
       }
 
@@ -1195,7 +1274,7 @@
           const tw = tileRight - tileLeft;
           const th = tileBottom - tileTop;
 
-          const pad = 18;
+          const pad = state.traceOnly ? 8 : 18;
           const scaleToStage = Math.min((rect.width - pad * 2) / tw, (rect.height - pad * 2) / th);
           const drawW = tw * scaleToStage;
           const drawH = th * scaleToStage;
@@ -1204,7 +1283,7 @@
 
           activeFrame = { x: drawX, y: drawY, w: drawW, h: drawH };
 
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+          ctx.fillStyle = state.traceOnly ? 'rgba(0, 0, 0, 0.25)' : 'rgba(0, 0, 0, 0.55)';
           ctx.fillRect(0, 0, rect.width, rect.height);
 
           if (state.img) {
@@ -1244,29 +1323,31 @@
           ctx.strokeRect(drawX, drawY, drawW, drawH);
           drawRegistrationMarks(drawX, drawY, drawW, drawH);
 
-          const mapW = 54;
-          const mapH = (baseFrame.h / baseFrame.w) * mapW;
-          const mx = drawX + drawW - mapW - 8;
-          const my = drawY + 8;
-          ctx.save();
-          ctx.fillStyle = 'rgba(15, 18, 24, 0.85)';
-          ctx.fillRect(mx, my, mapW, mapH);
-          ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(mx, my, mapW, mapH);
-          ctx.fillStyle = 'rgba(245, 158, 11, 0.45)';
-          ctx.strokeStyle = '#fbbf24';
-          const sx = mx + (col / cols) * mapW;
-          const sy = my + (row / rows) * mapH;
-          const sw = mapW / cols;
-          const sh = mapH / rows;
-          ctx.fillRect(sx, sy, sw, sh);
-          ctx.strokeRect(sx, sy, sw, sh);
-          ctx.restore();
+          if (!state.traceOnly) {
+            const mapW = 54;
+            const mapH = (baseFrame.h / baseFrame.w) * mapW;
+            const mx = drawX + drawW - mapW - 8;
+            const my = drawY + 8;
+            ctx.save();
+            ctx.fillStyle = 'rgba(15, 18, 24, 0.85)';
+            ctx.fillRect(mx, my, mapW, mapH);
+            ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(mx, my, mapW, mapH);
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.45)';
+            ctx.strokeStyle = '#fbbf24';
+            const sx = mx + (col / cols) * mapW;
+            const sy = my + (row / rows) * mapH;
+            const sw = mapW / cols;
+            const sh = mapH / rows;
+            ctx.fillRect(sx, sy, sw, sh);
+            ctx.strokeRect(sx, sy, sw, sh);
+            ctx.restore();
+          }
 
           tileProgressLabel.textContent = `Tile ${idx + 1} / ${total}`;
         } else {
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+          ctx.fillStyle = state.traceOnly ? 'rgba(0, 0, 0, 0.12)' : 'rgba(0, 0, 0, 0.35)';
           ctx.fillRect(0, 0, rect.width, rect.height);
 
           if (state.img) {
@@ -1295,7 +1376,7 @@
           drawFibonacciSpiral(activeFrame, eye);
         }
 
-        if (state.img && state.gridMode === 'full') {
+        if (state.img && state.gridMode === 'full' && !state.traceOnly) {
           const subj = getSubjectScreenPos(baseFrame);
           if (subj) {
             ctx.save();
@@ -1329,6 +1410,8 @@
         if (e.target.closest('button') || e.target.closest('#tile-bar') || e.target.closest('#empty-prompt')) {
           return;
         }
+        if (state.locked) return;
+
         stage.setPointerCapture(e.pointerId);
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -1349,15 +1432,16 @@
           }
         }
 
-        if (!state.locked && activePointers.size === 1) {
+        if (activePointers.size === 1) {
           lastPan = { x: e.clientX, y: e.clientY };
-        } else if (!state.locked && activePointers.size === 2) {
+        } else if (activePointers.size === 2) {
           const pts = Array.from(activePointers.values());
           lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         }
       });
 
       stage.addEventListener('pointermove', (e) => {
+        if (state.locked) return;
         if (!activePointers.has(e.pointerId)) return;
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -1376,7 +1460,7 @@
           return;
         }
 
-        if (state.locked || !state.img) return;
+        if (!state.img) return;
 
         if (activePointers.size === 1 && lastPan) {
           const dx = e.clientX - lastPan.x;
@@ -1413,14 +1497,21 @@
         render();
       }, { passive: false });
 
-      opacitySlider.addEventListener('input', (e) => {
-        const pct = Number(e.target.value);
-        state.opacity = pct / 100;
+      function syncOpacityControls(pct) {
+        const clamped = Math.max(0, Math.min(100, Number(pct)));
+        state.opacity = clamped / 100;
         state.blinkHidden = false;
+        opacitySlider.value = String(clamped);
+        traceOpacitySlider.value = String(clamped);
+        opacityReadout.textContent = `${clamped}%`;
+        traceOpacityReadout.textContent = `${clamped}%`;
         document.getElementById('btn-blink').classList.remove('active');
-        opacityReadout.textContent = `${pct}%`;
+        document.getElementById('btn-trace-blink').classList.remove('active');
         render();
-      });
+      }
+
+      opacitySlider.addEventListener('input', (e) => syncOpacityControls(e.target.value));
+      traceOpacitySlider.addEventListener('input', (e) => syncOpacityControls(e.target.value));
 
       photoInput.addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
@@ -1507,7 +1598,34 @@
         }
       }
 
+      function setLockState(locked) {
+        state.locked = locked;
+        if (locked) {
+          setTargetMode(false);
+          activePointers.clear();
+          lastPan = null;
+          lastPinchDist = null;
+        }
+        const lockBtn = document.getElementById('btn-lock-top');
+        lockBtn.textContent = state.locked ? '🔒 Locked' : '🔓 Unlock';
+        lockBtn.classList.toggle('btn-locked', state.locked);
+        render();
+      }
+
+      function setTraceOnlyMode(enable) {
+        state.traceOnly = enable;
+        appEl.classList.toggle('trace-only', enable);
+        if (enable) {
+          state.lockedBeforeTraceOnly = state.locked;
+          setLockState(true);
+        } else {
+          setLockState(state.lockedBeforeTraceOnly);
+        }
+        resizeCanvas();
+      }
+
       function setOrientation(orient) {
+        if (state.locked) return;
         state.orientation = orient;
         const topBtn = document.getElementById('btn-orient-top');
         const pBtn = document.getElementById('btn-portrait');
@@ -1535,6 +1653,7 @@
       }
 
       function setTargetMode(active) {
+        if (active && state.locked) return;
         state.targetMode = active;
         document.getElementById('btn-target-top').classList.toggle('active', active);
         document.getElementById('btn-target-tab').classList.toggle('active', active);
@@ -1560,6 +1679,14 @@
             photoInput.click();
             break;
 
+          case 'enter-trace-only':
+            setTraceOnlyMode(true);
+            break;
+
+          case 'exit-trace-only':
+            setTraceOnlyMode(false);
+            break;
+
           case 'toggle-orientation':
             setOrientation(state.orientation === 'portrait' ? 'landscape' : 'portrait');
             break;
@@ -1569,6 +1696,7 @@
             break;
 
           case 'set-ratio': {
+            if (state.locked) return;
             const r = btn.dataset.ratio;
             if (r === '4:5') { state.ratio = 0.8; state.ratioLabel = '8×10 (4:5)'; }
             else if (r === '3:4') { state.ratio = 0.75; state.ratioLabel = '9×12 (3:4)'; }
@@ -1581,17 +1709,14 @@
             setTargetMode(!state.targetMode);
             break;
 
-          case 'toggle-lock': {
-            state.locked = !state.locked;
-            const lockBtn = document.getElementById('btn-lock-top');
-            lockBtn.textContent = state.locked ? '🔒 Locked' : '🔓 Unlock';
-            lockBtn.classList.toggle('btn-locked', state.locked);
+          case 'toggle-lock':
+            setLockState(!state.locked);
             break;
-          }
 
           case 'toggle-blink': {
             state.blinkHidden = !state.blinkHidden;
-            btn.classList.toggle('active', state.blinkHidden);
+            document.getElementById('btn-blink').classList.toggle('active', state.blinkHidden);
+            document.getElementById('btn-trace-blink').classList.toggle('active', state.blinkHidden);
             render();
             break;
           }
@@ -1609,6 +1734,7 @@
             document.querySelectorAll('.tab-panel').forEach((p) => {
               p.classList.toggle('active', p.id === `panel-${tab}`);
             });
+            resizeCanvas();
             break;
           }
 
@@ -1616,6 +1742,7 @@
             state.drawerCollapsed = !state.drawerCollapsed;
             drawerBody.classList.toggle('collapsed', state.drawerCollapsed);
             btn.textContent = state.drawerCollapsed ? '▴ Show' : '▾ Hide';
+            resizeCanvas();
             break;
           }
 
@@ -1624,6 +1751,7 @@
             break;
 
           case 'reset-transform':
+            if (state.locked) return;
             state.panX = 0;
             state.panY = 0;
             state.scale = 1;
@@ -1680,18 +1808,15 @@
           }
 
           case 'flip-spiral-h':
-            state.spiralFlipH = !state.spiralFlipH;
-            render();
+            if (!state.locked) { state.spiralFlipH = !state.spiralFlipH; render(); }
             break;
 
           case 'flip-spiral-v':
-            state.spiralFlipV = !state.spiralFlipV;
-            render();
+            if (!state.locked) { state.spiralFlipV = !state.spiralFlipV; render(); }
             break;
 
           case 'rotate-spiral':
-            state.spiralRot = (state.spiralRot + 90) % 360;
-            render();
+            if (!state.locked) { state.spiralRot = (state.spiralRot + 90) % 360; render(); }
             break;
 
           case 'grid-full':
