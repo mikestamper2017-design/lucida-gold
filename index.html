@@ -352,7 +352,7 @@
     }
 
     #drawer-body {
-      max-height: 192px;
+      max-height: 196px;
       overflow-y: auto;
       padding: 8px 12px 10px 12px;
       border-top: 1px solid rgba(255, 255, 255, 0.07);
@@ -468,7 +468,7 @@
       <!-- Empty State Card -->
       <div id="empty-prompt">
         <h2>Project Reference &amp; Fibonacci Guide</h2>
-        <p>Load a photo from your library to get a suggested Fibonacci layout, block value shapes, and live tracing.</p>
+        <p>Load a photo from your library to get a suggested Fibonacci layout, organic value masses, and live tracing.</p>
         <button type="button" class="btn btn-gold" style="width:100%; height:38px;" data-action="upload-photo">Choose Photo from Library</button>
       </div>
 
@@ -511,15 +511,16 @@
             <button type="button" class="btn active" id="btn-spiral-toggle" data-action="toggle-spiral">🌀 Spiral: On</button>
           </div>
           <div class="control-row">
-            <span class="row-caption">Block Shape &amp; Value Simplification Overlay</span>
-            <button type="button" class="btn" id="btn-block-toggle" data-action="toggle-block-overlay">◼ Block Values: Off</button>
-            <button type="button" class="btn active" data-action="set-value-steps" data-steps="3">3-Value Notan</button>
+            <span class="row-caption">Shape &amp; Value Simplification (Organic Masses vs. Grid)</span>
+            <button type="button" class="btn" id="btn-block-toggle" data-action="toggle-block-overlay">◼ Values: Off</button>
+            <button type="button" class="btn active" id="btn-shape-style" data-action="toggle-shape-style">〰 Style: Organic</button>
+            <button type="button" class="btn active" data-action="set-value-steps" data-steps="3">3-Value</button>
             <button type="button" class="btn" data-action="set-value-steps" data-steps="4">4-Value</button>
             <button type="button" class="btn" data-action="set-value-steps" data-steps="5">5-Value</button>
-            <button type="button" class="btn" id="btn-block-size" data-action="cycle-block-size">Blocks: Med</button>
+            <button type="button" class="btn" id="btn-block-size" data-action="cycle-block-size">Scale: Med</button>
           </div>
           <div class="control-row">
-            <span class="status-note" id="layout-hint">Block Values simplifies tonal masses and big shapes for your canvas size. Drag, zoom, or tap <strong>⌖ Target</strong> anytime to override.</span>
+            <span class="status-note" id="layout-hint"><strong>Organic</strong> smooths fine detail into tonal shapes with contour lines; <strong>Grid</strong> shows geometric block cells.</span>
           </div>
         </div>
 
@@ -572,9 +573,9 @@
   <script>
     (function () {
       const BLOCK_SIZES = [
-        { key: 'fine', label: 'Fine', cols: 36 },
-        { key: 'med', label: 'Med', cols: 22 },
-        { key: 'bold', label: 'Bold Masses', cols: 13 }
+        { key: 'fine', label: 'Fine', cols: 44, smoothRadius: 1, contourStep: 2 },
+        { key: 'med', label: 'Med', cols: 26, smoothRadius: 2, contourStep: 3 },
+        { key: 'bold', label: 'Bold Masses', cols: 16, smoothRadius: 3, contourStep: 4 }
       ];
 
       const state = {
@@ -593,9 +594,10 @@
         spiralFlipH: false,
         spiralFlipV: false,
         spiralRot: 0,
-        // Block shape & value simplification overlay
+        // Value & shape simplification overlay
         showBlockValues: false,
-        valueSteps: 3, // 3 (Notan), 4, or 5
+        shapeStyle: 'organic', // 'organic' | 'grid'
+        valueSteps: 3, // 3, 4, or 5
         blockSizeIndex: 1, // 0: Fine, 1: Med, 2: Bold Masses
         // Photo transform relative to frame center
         panX: 0,
@@ -637,9 +639,10 @@
       const cameraStatus = document.getElementById('camera-status');
       const layoutHint = document.getElementById('layout-hint');
 
-      // Offscreen buffer for sampling block value masses
       const sampleCanvas = document.createElement('canvas');
       const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+      const organicCanvas = document.createElement('canvas');
+      const organicCtx = organicCanvas.getContext('2d');
 
       function resizeCanvas() {
         const rect = stage.getBoundingClientRect();
@@ -851,11 +854,147 @@
         render();
       }
 
-      // Draw simplified tonal value blocks over the composition frame
-      function drawBlockValueOverlay(frame, pRect) {
+      // Render simplified value & shape overlay (Organic masses + contour lines OR Grid cells)
+      function drawValueSimplificationOverlay(frame, pRect) {
         if (!state.img || !state.showBlockValues || state.blinkHidden || state.opacity <= 0) return;
 
         const blockSpec = BLOCK_SIZES[state.blockSizeIndex] || BLOCK_SIZES[1];
+        const steps = state.valueSteps;
+        const alphaStrength = Math.min(0.95, Math.max(0.38, state.opacity + 0.16));
+
+        if (state.shapeStyle === 'organic') {
+          // Sample at moderate resolution so value masses & curves stay organic and smooth
+          const w = Math.max(48, Math.min(140, Math.round(frame.w * 0.42)));
+          const h = Math.max(48, Math.min(140, Math.round(frame.h * 0.42)));
+
+          sampleCanvas.width = w;
+          sampleCanvas.height = h;
+          sampleCtx.clearRect(0, 0, w, h);
+
+          // Blur slightly during sampling to suppress fine texture/grain before value grouping
+          const blurPx = blockSpec.smoothRadius * 1.4;
+          sampleCtx.filter = `blur(${blurPx.toFixed(1)}px)`;
+          const relX = ((pRect.x - frame.x) / frame.w) * w;
+          const relY = ((pRect.y - frame.y) / frame.h) * h;
+          const relW = (pRect.w / frame.w) * w;
+          const relH = (pRect.h / frame.h) * h;
+          sampleCtx.drawImage(state.img, relX, relY, relW, relH);
+          sampleCtx.filter = 'none';
+
+          const raw = sampleCtx.getImageData(0, 0, w, h).data;
+          const buckets = new Uint8Array(w * h);
+
+          for (let i = 0; i < w * h; i++) {
+            const idx = i * 4;
+            if (raw[idx + 3] < 12) {
+              buckets[i] = 255;
+              continue;
+            }
+            const luma = 0.299 * raw[idx] + 0.587 * raw[idx + 1] + 0.114 * raw[idx + 2];
+            buckets[i] = Math.min(steps - 1, Math.floor((luma / 256) * steps));
+          }
+
+          // Majority-neighbor smoothing pass to merge isolated speckles into organic shapes
+          const smoothed = new Uint8Array(buckets);
+          const passes = blockSpec.smoothRadius;
+          for (let p = 0; p < passes; p++) {
+            for (let y = 1; y < h - 1; y++) {
+              for (let x = 1; x < w - 1; x++) {
+                const i = y * w + x;
+                const cur = buckets[i];
+                if (cur === 255) continue;
+                const counts = new Int32Array(steps);
+                for (let dy = -1; dy <= 1; dy++) {
+                  for (let dx = -1; dx <= 1; dx++) {
+                    const nb = buckets[(y + dy) * w + (x + dx)];
+                    if (nb < steps) counts[nb]++;
+                  }
+                }
+                let bestB = cur;
+                let bestC = counts[cur];
+                for (let b = 0; b < steps; b++) {
+                  if (counts[b] > bestC + 1) {
+                    bestC = counts[b];
+                    bestB = b;
+                  }
+                }
+                smoothed[i] = bestB;
+              }
+            }
+            buckets.set(smoothed);
+          }
+
+          // Build quantized tonal image on offscreen canvas and upscale smoothly with bilinear filtering
+          organicCanvas.width = w;
+          organicCanvas.height = h;
+          const outImg = organicCtx.createImageData(w, h);
+          const outData = outImg.data;
+
+          for (let i = 0; i < w * h; i++) {
+            const b = buckets[i];
+            const idx = i * 4;
+            if (b === 255) {
+              outData[idx] = 28;
+              outData[idx + 1] = 32;
+              outData[idx + 2] = 40;
+              outData[idx + 3] = 190;
+              continue;
+            }
+            const tone = steps === 1 ? 128 : Math.round(28 + (b / (steps - 1)) * 212);
+            outData[idx] = tone;
+            outData[idx + 1] = tone;
+            outData[idx + 2] = tone;
+            outData[idx + 3] = 255;
+          }
+          organicCtx.putImageData(outImg, 0, 0);
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(frame.x, frame.y, frame.w, frame.h);
+          ctx.clip();
+
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.globalAlpha = alphaStrength;
+          ctx.drawImage(organicCanvas, frame.x, frame.y, frame.w, frame.h);
+
+          // Trace organic shape contour lines where adjacent value bands meet
+          const step = blockSpec.contourStep;
+          const cellW = frame.w / w;
+          const cellH = frame.h / h;
+          ctx.globalAlpha = Math.min(0.88, alphaStrength * 0.9);
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+          ctx.lineWidth = 1.25;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+
+          for (let y = 0; y < h - step; y += step) {
+            for (let x = 0; x < w - step; x += step) {
+              const bHere = buckets[y * w + x];
+              if (bHere === 255) continue;
+              const bRight = buckets[y * w + (x + step)];
+              const bDown = buckets[(y + step) * w + x];
+
+              const px = frame.x + x * cellW;
+              const py = frame.y + y * cellH;
+
+              if (bRight !== 255 && bHere !== bRight) {
+                ctx.moveTo(px + step * cellW, py);
+                ctx.lineTo(px + step * cellW, py + step * cellH);
+              }
+              if (bDown !== 255 && bHere !== bDown) {
+                ctx.moveTo(px, py + step * cellH);
+                ctx.lineTo(px + step * cellW, py + step * cellH);
+              }
+            }
+          }
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        // Grid block mode
         const cols = blockSpec.cols;
         const cellSize = Math.max(8, frame.w / cols);
         const gridCols = Math.max(2, Math.ceil(frame.w / cellSize));
@@ -865,7 +1004,6 @@
         sampleCanvas.height = gridRows;
         sampleCtx.clearRect(0, 0, gridCols, gridRows);
 
-        // Map photo draw rect relative to composition frame into the small block grid
         const relX = ((pRect.x - frame.x) / frame.w) * gridCols;
         const relY = ((pRect.y - frame.y) / frame.h) * gridRows;
         const relW = (pRect.w / frame.w) * gridCols;
@@ -874,13 +1012,11 @@
         sampleCtx.drawImage(state.img, relX, relY, relW, relH);
         const pixels = sampleCtx.getImageData(0, 0, gridCols, gridRows).data;
 
-        const steps = state.valueSteps;
-
         ctx.save();
         ctx.beginPath();
         ctx.rect(frame.x, frame.y, frame.w, frame.h);
         ctx.clip();
-        ctx.globalAlpha = Math.min(0.95, Math.max(0.35, state.opacity + 0.15));
+        ctx.globalAlpha = alphaStrength;
 
         for (let r = 0; r < gridRows; r++) {
           for (let c = 0; c < gridCols; c++) {
@@ -907,44 +1043,6 @@
 
             ctx.fillStyle = `rgb(${quantizedTone}, ${quantizedTone}, ${quantizedTone})`;
             ctx.fillRect(bx, by, cellSize + 0.5, cellSize + 0.5);
-          }
-        }
-
-        // Subtle mass boundary lines so big shape blocks read cleanly
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-        ctx.lineWidth = 0.75;
-        for (let r = 0; r < gridRows; r++) {
-          for (let c = 0; c < gridCols; c++) {
-            const idx = (r * gridCols + c) * 4;
-            const luma = 0.299 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.114 * pixels[idx + 2];
-            const bHere = Math.min(steps - 1, Math.floor((luma / 256) * steps));
-
-            const bx = frame.x + c * cellSize;
-            const by = frame.y + r * cellSize;
-
-            if (c + 1 < gridCols) {
-              const rIdx = (r * gridCols + (c + 1)) * 4;
-              const rLuma = 0.299 * pixels[rIdx] + 0.587 * pixels[rIdx + 1] + 0.114 * pixels[rIdx + 2];
-              const bRight = Math.min(steps - 1, Math.floor((rLuma / 256) * steps));
-              if (bHere !== bRight) {
-                ctx.beginPath();
-                ctx.moveTo(bx + cellSize, by);
-                ctx.lineTo(bx + cellSize, by + cellSize);
-                ctx.stroke();
-              }
-            }
-
-            if (r + 1 < gridRows) {
-              const dIdx = ((r + 1) * gridCols + c) * 4;
-              const dLuma = 0.299 * pixels[dIdx] + 0.587 * pixels[dIdx + 1] + 0.114 * pixels[dIdx + 2];
-              const bDown = Math.min(steps - 1, Math.floor((dLuma / 256) * steps));
-              if (bHere !== bDown) {
-                ctx.beginPath();
-                ctx.moveTo(bx, by + cellSize);
-                ctx.lineTo(bx + cellSize, by + cellSize);
-                ctx.stroke();
-              }
-            }
           }
         }
 
@@ -1138,7 +1236,7 @@
               ctx.restore();
             }
 
-            drawBlockValueOverlay(activeFrame, mappedPhotoRect);
+            drawValueSimplificationOverlay(activeFrame, mappedPhotoRect);
           }
 
           ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
@@ -1182,7 +1280,7 @@
               ctx.drawImage(state.img, pRect.x, pRect.y, pRect.w, pRect.h);
               ctx.restore();
             }
-            drawBlockValueOverlay(baseFrame, pRect);
+            drawValueSimplificationOverlay(baseFrame, pRect);
           }
 
           ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
@@ -1443,6 +1541,15 @@
         render();
       }
 
+      function enableBlockOverlayIfOff() {
+        if (!state.showBlockValues) {
+          state.showBlockValues = true;
+          const toggleBtn = document.getElementById('btn-block-toggle');
+          toggleBtn.textContent = '◼ Values: On';
+          toggleBtn.classList.add('active');
+        }
+      }
+
       document.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-action]');
         if (!btn) return;
@@ -1534,11 +1641,20 @@
 
           case 'toggle-block-overlay': {
             state.showBlockValues = !state.showBlockValues;
-            btn.textContent = state.showBlockValues ? '◼ Block Values: On' : '◼ Block Values: Off';
+            btn.textContent = state.showBlockValues ? '◼ Values: On' : '◼ Values: Off';
             btn.classList.toggle('active', state.showBlockValues);
             if (!state.img) {
-              layoutHint.textContent = 'Load a photo first to view simplified value blocks.';
+              layoutHint.textContent = 'Load a photo first to view simplified value shapes.';
             }
+            render();
+            break;
+          }
+
+          case 'toggle-shape-style': {
+            state.shapeStyle = state.shapeStyle === 'organic' ? 'grid' : 'organic';
+            btn.textContent = state.shapeStyle === 'organic' ? '〰 Style: Organic' : '▦ Style: Grid';
+            btn.classList.toggle('active', state.shapeStyle === 'organic');
+            enableBlockOverlayIfOff();
             render();
             break;
           }
@@ -1549,12 +1665,7 @@
             document.querySelectorAll('[data-action="set-value-steps"]').forEach((el) => {
               el.classList.toggle('active', Number(el.dataset.steps) === steps);
             });
-            if (!state.showBlockValues) {
-              state.showBlockValues = true;
-              const toggleBtn = document.getElementById('btn-block-toggle');
-              toggleBtn.textContent = '◼ Block Values: On';
-              toggleBtn.classList.add('active');
-            }
+            enableBlockOverlayIfOff();
             render();
             break;
           }
@@ -1562,13 +1673,8 @@
           case 'cycle-block-size': {
             state.blockSizeIndex = (state.blockSizeIndex + 1) % BLOCK_SIZES.length;
             const spec = BLOCK_SIZES[state.blockSizeIndex];
-            btn.textContent = `Blocks: ${spec.label}`;
-            if (!state.showBlockValues) {
-              state.showBlockValues = true;
-              const toggleBtn = document.getElementById('btn-block-toggle');
-              toggleBtn.textContent = '◼ Block Values: On';
-              toggleBtn.classList.add('active');
-            }
+            btn.textContent = `Scale: ${spec.label}`;
+            enableBlockOverlayIfOff();
             render();
             break;
           }
