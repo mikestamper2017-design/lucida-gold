@@ -1,0 +1,2148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Lucida &amp; Gold — Studio Camera Lucida &amp; Composition</title>
+  <style>
+    :root {
+      --bg-studio: #0d0d0f;
+      --panel-bg: rgba(18, 18, 22, 0.84);
+      --panel-border: rgba(255, 255, 255, 0.12);
+      --text-primary: #f5f5f7;
+      --text-muted: #9a9aa6;
+      --gold: #f59e0b;
+      --gold-glow: rgba(245, 158, 11, 0.45);
+      --accent-soft: rgba(255, 255, 255, 0.08);
+      --accent-hover: rgba(255, 255, 255, 0.15);
+      --danger: #ef4444;
+      --success: #10b981;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-studio);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+    }
+
+    /* Fullscreen Interactive Stage */
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      touch-action: none;
+      background: #0a0a0c;
+    }
+
+    /* Base Camera / Paper Layer */
+    #camera-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1;
+    }
+
+    #camera-video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    #demo-surface {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: none;
+      background-color: #ebe6dc;
+      background-image:
+        radial-gradient(rgba(120, 110, 95, 0.09) 1px, transparent 0),
+        radial-gradient(rgba(90, 80, 65, 0.06) 1px, transparent 0),
+        linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0%, rgba(215, 206, 192, 0.45) 100%);
+      background-size: 18px 18px, 11px 11px, 100% 100%;
+      background-position: 0 0, 5px 7px, 0 0;
+    }
+
+    #demo-surface.active {
+      display: block;
+    }
+
+    .demo-watermark {
+      position: absolute;
+      bottom: 50%;
+      left: 50%;
+      transform: translate(-50%, 50%);
+      font-size: 12px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(60, 54, 46, 0.35);
+      pointer-events: none;
+      text-align: center;
+      line-height: 1.6;
+    }
+
+    /* Reference Image Layer */
+    #reference-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    #reference-img {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      will-change: transform, opacity;
+      max-width: none;
+      max-height: none;
+      opacity: 0.55;
+    }
+
+    /* Darkened Matte Frame + Active Canvas Window */
+    #matte-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #crop-frame {
+      position: relative;
+      box-shadow: 0 0 0 9999px rgba(8, 8, 10, 0.78);
+      border: 1.5px solid rgba(255, 255, 255, 0.36);
+      transition: width 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+    /* Focal Centroid Indicator Dot / Reticle */
+    #focal-dot {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.7);
+      background: rgba(245, 158, 11, 0.35);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 4;
+      transition: background 0.2s ease, transform 0.15s ease, opacity 0.2s ease, width 0.15s ease, height 0.15s ease;
+    }
+
+    #focal-dot.manual {
+      width: 28px;
+      height: 28px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 2px solid #fff;
+      box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.65), 0 0 12px rgba(0, 0, 0, 0.5);
+    }
+
+    #focal-dot.manual::before,
+    #focal-dot.manual::after {
+      content: "";
+      position: absolute;
+      background: #fff;
+      box-shadow: 0 0 2px rgba(0, 0, 0, 0.85);
+    }
+
+    #focal-dot.manual::before {
+      left: 50%;
+      top: -6px;
+      bottom: -6px;
+      width: 1.5px;
+      transform: translateX(-50%);
+    }
+
+    #focal-dot.manual::after {
+      top: 50%;
+      left: -6px;
+      right: -6px;
+      height: 1.5px;
+      transform: translateY(-50%);
+    }
+
+    #focal-dot.locked {
+      background: var(--gold);
+      border-color: #fff;
+      box-shadow: 0 0 12px var(--gold);
+      transform: translate(-50%, -50%) scale(1.25);
+    }
+
+    #focal-dot.manual.locked {
+      background: rgba(245, 158, 11, 0.35);
+      border-color: var(--gold);
+      box-shadow: 0 0 16px var(--gold);
+      transform: translate(-50%, -50%) scale(1.12);
+    }
+
+    /* Banner shown while Set Subject Target mode is active */
+    #target-mode-banner {
+      position: fixed;
+      top: calc(max(12px, env(safe-area-inset-top)) + 46px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 21;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      background: rgba(24, 20, 12, 0.94);
+      border: 1px solid var(--gold);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--gold);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      white-space: nowrap;
+    }
+
+    #target-mode-banner.visible {
+      display: flex;
+    }
+
+    #target-mode-banner button {
+      background: var(--gold);
+      border: none;
+      color: #111;
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Top HUD Bar */
+    #top-hud {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      left: 12px;
+      right: 12px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .glass-pill {
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--panel-border);
+      border-radius: 999px;
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-primary);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .brand-mark {
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--gold);
+      box-shadow: 0 0 8px var(--gold);
+    }
+
+    /* Composition Balance Meter Pill */
+    #balance-pill {
+      transition: all 0.25s ease;
+    }
+
+    #balance-pill.locked {
+      border-color: var(--gold);
+      background: rgba(38, 27, 8, 0.88);
+      box-shadow: 0 0 20px var(--gold-glow);
+    }
+
+    .meter-bar-wrap {
+      width: 44px;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    #meter-bar-fill {
+      height: 100%;
+      width: 20%;
+      background: var(--text-muted);
+      border-radius: 999px;
+      transition: width 0.15s ease, background 0.2s ease;
+    }
+
+    #balance-pill.locked #meter-bar-fill {
+      background: var(--gold);
+    }
+
+    #balance-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    #balance-pill.locked #balance-label {
+      color: var(--gold);
+    }
+
+    /* Quick Action Buttons */
+    .icon-btn {
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--panel-border);
+      color: var(--text-primary);
+      border-radius: 999px;
+      height: 36px;
+      padding: 0 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    .icon-btn.active {
+      background: var(--gold);
+      color: #111;
+      border-color: var(--gold);
+    }
+
+    .icon-btn.danger-active {
+      background: rgba(239, 68, 68, 0.22);
+      border-color: var(--danger);
+      color: #fca5a5;
+    }
+
+    /* Floating Quadrant Banner when zoomed into a tile */
+    #tile-banner {
+      position: fixed;
+      top: calc(max(12px, env(safe-area-inset-top)) + 46px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 19;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      background: rgba(24, 20, 12, 0.9);
+      border: 1px solid var(--gold);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--gold);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    #tile-banner.visible {
+      display: flex;
+    }
+
+    #tile-banner button {
+      background: rgba(255, 255, 255, 0.12);
+      border: none;
+      color: #fff;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Bottom Collapsible Studio Drawer */
+    #bottom-drawer {
+      position: fixed;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      width: calc(100% - 24px);
+      max-width: 540px;
+      z-index: 25;
+      background: var(--panel-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--panel-border);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+      transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    #bottom-drawer.collapsed .drawer-body {
+      display: none;
+    }
+
+    /* Drawer Header & Tabs */
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      gap: 6px;
+    }
+
+    #bottom-drawer.collapsed .drawer-header {
+      border-bottom: none;
+    }
+
+    .tab-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(0, 0, 0, 0.35);
+      padding: 3px;
+      border-radius: 999px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn.active {
+      background: rgba(255, 255, 255, 0.14);
+      color: var(--text-primary);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .mini-btn {
+      background: var(--accent-soft);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-primary);
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .mini-btn:active {
+      transform: scale(0.95);
+    }
+
+    .mini-btn.active {
+      background: var(--gold);
+      color: #111;
+      border-color: var(--gold);
+    }
+
+    /* Drawer Content Panels */
+    .drawer-body {
+      padding: 12px 14px 14px;
+    }
+
+    .tab-pane {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .tab-pane.active {
+      display: flex;
+    }
+
+    /* Control Rows */
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .control-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .slider-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      border: 2px solid var(--gold);
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    }
+
+    .value-readout {
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      min-width: 36px;
+      text-align: right;
+      color: var(--text-primary);
+    }
+
+    /* Chip Selectors */
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .chip {
+      background: var(--accent-soft);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-primary);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+    }
+
+    .chip:hover {
+      background: var(--accent-hover);
+    }
+
+    .chip.active {
+      background: var(--gold);
+      color: #111;
+      border-color: var(--gold);
+    }
+
+    .chip.gold-outline {
+      border-color: rgba(245, 158, 11, 0.5);
+      color: #fbbf24;
+    }
+
+    .chip.gold-outline:active {
+      background: var(--gold);
+      color: #111;
+    }
+
+    /* Quadrant Tile Picker Grid */
+    .tile-picker-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: var(--radius-md);
+      padding: 8px 10px;
+    }
+
+    .tile-matrix {
+      display: grid;
+      gap: 4px;
+      width: 84px;
+      height: 64px;
+      flex-shrink: 0;
+    }
+
+    .tile-matrix.grid-1 {
+      grid-template-columns: 1fr;
+      grid-template-rows: 1fr;
+    }
+
+    .tile-matrix.grid-2 {
+      grid-template-columns: repeat(2, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+    }
+
+    .tile-matrix.grid-3 {
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+    }
+
+    .tile-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 4px;
+      color: var(--text-primary);
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .tile-btn.active {
+      background: var(--gold);
+      color: #111;
+      border-color: var(--gold);
+    }
+
+    /* Toast Notification */
+    #toast {
+      position: fixed;
+      top: calc(max(12px, env(safe-area-inset-top)) + 48px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: rgba(18, 18, 22, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: var(--text-primary);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      z-index: 40;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+      white-space: nowrap;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Landscape Screen Adaptation */
+    @media (orientation: landscape) and (max-height: 540px) {
+      #bottom-drawer {
+        left: auto;
+        right: max(12px, env(safe-area-inset-right));
+        bottom: max(10px, env(safe-area-inset-bottom));
+        transform: none;
+        width: 340px;
+        max-width: 46vw;
+      }
+      .drawer-body {
+        padding: 8px 10px 10px;
+      }
+      .tab-pane {
+        gap: 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <!-- Layer 1: Live Camera or Studio Paper Fallback -->
+    <div id="camera-layer">
+      <video id="camera-video" autoplay playsinline muted></video>
+      <div id="demo-surface">
+        <div class="demo-watermark">
+          Studio Paper Surface (Demo Mode)<br />
+          Grant camera access to project onto live paper
+        </div>
+      </div>
+    </div>
+
+    <!-- Layer 2: Reference Artwork Image -->
+    <div id="reference-layer">
+      <img id="reference-img" alt="Reference Artwork" />
+    </div>
+
+    <!-- Layer 3: Aspect Ratio Matte & Composition Vectors -->
+    <div id="matte-layer">
+      <div id="crop-frame">
+        <!-- SVG Composition Guide (Fibonacci / Thirds / Armature) -->
+        <svg id="composition-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
+
+        <!-- Quadrant Division Overlay -->
+        <div id="quadrant-grid-overlay"></div>
+
+        <!-- Registration Crosshairs Overlay -->
+        <svg id="crosshairs-layer" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+          <!-- Corner & Center Registration Marks -->
+          <g stroke="#f59e0b" stroke-width="2" fill="none" opacity="0.9">
+            <!-- Top-Left -->
+            <path d="M 15 45 L 15 15 L 45 15" />
+            <circle cx="15" cy="15" r="5" />
+            <!-- Top-Right -->
+            <path d="M 955 15 L 985 15 L 985 45" />
+            <circle cx="985" cy="15" r="5" />
+            <!-- Bottom-Left -->
+            <path d="M 15 955 L 15 985 L 45 985" />
+            <circle cx="15" cy="985" r="5" />
+            <!-- Bottom-Right -->
+            <path d="M 955 985 L 985 985 L 985 955" />
+            <circle cx="985" cy="985" r="5" />
+            <!-- Center Crosshair -->
+            <line x1="475" y1="500" x2="525" y2="500" />
+            <line x1="500" y1="475" x2="500" y2="525" />
+            <circle cx="500" cy="500" r="14" stroke-dasharray="4 4" />
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Focal Centroid Marker -->
+    <div id="focal-dot" title="Detected Image Focal Weight"></div>
+  </div>
+
+  <!-- Top Studio HUD -->
+  <div id="top-hud">
+    <div class="hud-group">
+      <!-- Set Subject Target Reticle Toggle -->
+      <button class="icon-btn" id="hud-target-btn" title="Tap image to set custom subject focal point">
+        <span>⌖ Target</span>
+      </button>
+
+      <!-- Quick Photo Upload -->
+      <label class="icon-btn" for="photo-input" title="Load Reference Photo">
+        <span>+ Photo</span>
+      </label>
+      <input type="file" id="photo-input" accept="image/*" hidden />
+
+      <!-- Quick Blink / Peek Button -->
+      <button class="icon-btn" id="peek-btn" title="Hold or tap to peek at paper">
+        <span id="peek-text">Peek</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Active Quadrant Banner -->
+  <div id="tile-banner">
+    <span id="tile-banner-text">Tile 1 / 4 (Top-Left)</span>
+    <button id="exit-tile-btn">Full View</button>
+  </div>
+
+  <!-- Active Set Subject Target Mode Banner -->
+  <div id="target-mode-banner">
+    <span>⌖ Tap or drag on your subject</span>
+    <button id="done-target-btn">Done</button>
+  </div>
+
+  <!-- Status Toast -->
+  <div id="toast"></div>
+
+  <!-- Bottom Collapsible Control Drawer -->
+  <div id="bottom-drawer">
+    <div class="drawer-header">
+      <div class="tab-group">
+        <button class="tab-btn active" data-tab="overlay">Overlay</button>
+        <button class="tab-btn" data-tab="compose">Compose</button>
+        <button class="tab-btn" data-tab="canvas">Large Canvas</button>
+        <button class="tab-btn" data-tab="camera">Camera</button>
+      </div>
+      <div class="header-actions">
+        <button class="mini-btn" id="lock-btn" title="Lock image transform while sketching">
+          <span id="lock-icon">🔓</span> <span id="lock-label">Unlocked</span>
+        </button>
+        <button class="mini-btn" id="collapse-btn" title="Minimize toolbar">▾</button>
+      </div>
+    </div>
+
+    <div class="drawer-body">
+      <!-- TAB 1: OVERLAY -->
+      <div class="tab-pane active" id="pane-overlay">
+        <div class="control-row">
+          <span class="control-label">Opacity</span>
+          <div class="slider-wrap">
+            <input type="range" id="opacity-slider" min="0" max="100" value="55" />
+            <span class="value-readout" id="opacity-val">55%</span>
+          </div>
+        </div>
+
+        <div class="control-row">
+          <span class="control-label">Zoom</span>
+          <div class="slider-wrap">
+            <input type="range" id="zoom-slider" min="25" max="350" value="100" />
+            <span class="value-readout" id="zoom-val">100%</span>
+          </div>
+        </div>
+
+        <div class="chip-row">
+          <button class="chip" id="fit-btn">Fit to Frame</button>
+          <button class="chip gold-outline" id="auto-balance-btn">✦ Auto-Balance</button>
+          <button class="chip" id="grayscale-btn">Monochrome</button>
+          <button class="chip" id="invert-btn">Invert Values</button>
+        </div>
+      </div>
+
+      <!-- TAB 2: COMPOSE (Aspect Ratio & Fibonacci) -->
+      <div class="tab-pane" id="pane-compose">
+        <div class="control-row">
+          <span class="control-label">Canvas Ratio</span>
+          <div class="chip-row" id="ratio-chips">
+            <button class="chip active" data-ratio="4:5">4:5 <small>(8×10)</small></button>
+            <button class="chip" data-ratio="3:4">3:4 <small>(9×12)</small></button>
+            <button class="chip" data-ratio="2:3">2:3 <small>(12×18)</small></button>
+            <button class="chip" data-ratio="1:1">1:1</button>
+            <button class="chip" data-ratio="full">Full</button>
+          </div>
+        </div>
+
+        <div class="control-row">
+          <span class="control-label">Orientation</span>
+          <div class="chip-row">
+            <button class="chip active" id="orient-btn">Portrait ▯</button>
+            <button class="chip" id="guide-mode-btn">Guide: Fibonacci</button>
+          </div>
+        </div>
+
+        <div class="control-row">
+          <span class="control-label">Spiral Flow</span>
+          <div class="chip-row">
+            <button class="chip" id="flip-h-btn">Flip H ↔</button>
+            <button class="chip" id="flip-v-btn">Flip V ↕</button>
+            <button class="chip" id="rotate-spiral-btn">Rotate 90° ↻</button>
+          </div>
+        </div>
+
+        <div class="control-row">
+          <span class="control-label">Subject Focus</span>
+          <div class="chip-row">
+            <button class="chip" id="set-target-btn">⌖ Set Subject Target</button>
+            <button class="chip" id="reset-target-btn" style="display:none;">Reset to Auto-Detect</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: LARGE CANVAS (Quadrant / Tile Mode) -->
+      <div class="tab-pane" id="pane-canvas">
+        <div class="tile-picker-wrap">
+          <div style="display:flex; flex-direction:column; gap:6px;">
+            <span class="control-label" style="color:var(--text-primary);">Quadrant Tile Zoom</span>
+            <span style="font-size:11px; color:var(--text-muted); line-height:1.35;">
+              Split large canvases into sections so you can mount your phone closer and sketch section-by-section.
+            </span>
+            <div class="chip-row" style="margin-top:2px;">
+              <button class="chip active" data-grid="1">1×1 Full</button>
+              <button class="chip" data-grid="2">2×2 (4)</button>
+              <button class="chip" data-grid="3">3×3 (9)</button>
+            </div>
+          </div>
+
+          <div class="tile-matrix grid-1" id="tile-matrix">
+            <button class="tile-btn active" data-tile="0">Full</button>
+          </div>
+        </div>
+
+        <div class="chip-row">
+          <button class="chip" id="crosshairs-btn">⌖ Corner Registration Marks</button>
+          <button class="chip" id="overlap-btn">10% Tile Overlap: ON</button>
+        </div>
+      </div>
+
+      <!-- TAB 4: CAMERA & SURFACE -->
+      <div class="tab-pane" id="pane-camera">
+        <div class="chip-row">
+          <button class="chip" id="switch-cam-btn">↻ Switch Camera / Lens</button>
+          <button class="chip" id="demo-mode-btn">Paper Demo Surface</button>
+          <button class="chip" id="torch-btn">⚡ Torch / Light</button>
+        </div>
+        <div style="font-size:11px; color:var(--text-muted); line-height:1.4;">
+          Tip: Mount your phone or tablet above your drawing pad, align the frame corners with your paper edges, and lock the reference before sketching.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ==========================================
+      // 1. APPLICATION STATE
+      // ==========================================
+      const state = {
+        // Image & Transform (relative to the Full Crop Frame)
+        imgNaturalW: 1200,
+        imgNaturalH: 1500,
+        // Normalized pan/scale relative to cropFrame dimensions:
+        // baseScale fits the image to cover the cropFrame; userScale multiplies that.
+        userScale: 1.0,
+        panX: 0, // offset in cropFrame-space pixels (at 1x1 full view)
+        panY: 0,
+        opacity: 0.55,
+        isPeeking: false,
+        isLocked: false,
+        grayscale: false,
+        invert: false,
+
+        // Aspect Ratio & Frame Orientation
+        ratioKey: '4:5', // '4:5', '3:4', '2:3', '1:1', 'full'
+        frameOrientation: 'portrait', // 'portrait' | 'landscape'
+        frameRect: { left: 0, top: 0, width: 300, height: 375 },
+
+        // Composition Guide & Spiral Transform
+        guideMode: 'fibonacci', // 'fibonacci' | 'thirds' | 'armature' | 'off'
+        spiralFlipH: false,
+        spiralFlipV: false,
+        spiralRot: 0, // 0, 90, 180, 270
+        spiralEyeNorm: { x: 0.618, y: 0.618 }, // normalized [0..1] inside cropFrame
+
+        // Smart Composition Focal Point (normalized [0..1] inside image)
+        focalNorm: { x: 0.5, y: 0.5 },
+        isManualFocal: false,
+        isSettingTarget: false,
+        lastImgTransform: { screenX: 0, screenY: 0, finalScale: 1 },
+        isGoldenLocked: false,
+        lastVibrateTime: 0,
+
+        // Large Canvas Quadrant Mode
+        gridSize: 1, // 1, 2, or 3
+        activeTile: 0, // 0 .. gridSize^2 - 1
+        tileOverlap: true,
+        showCrosshairs: false,
+
+        // Camera State
+        videoDevices: [],
+        currentDeviceIdx: 0,
+        stream: null,
+        demoMode: false,
+        torchOn: false
+      };
+
+      // ==========================================
+      // 2. DOM REFERENCES
+      // ==========================================
+      const stage = document.getElementById('stage');
+      const videoEl = document.getElementById('camera-video');
+      const demoSurface = document.getElementById('demo-surface');
+      const refImg = document.getElementById('reference-img');
+      const cropFrame = document.getElementById('crop-frame');
+      const compSvg = document.getElementById('composition-svg');
+      const quadGridOverlay = document.getElementById('quadrant-grid-overlay');
+      const crosshairsLayer = document.getElementById('crosshairs-layer');
+      const focalDot = document.getElementById('focal-dot');
+      const hudTargetBtn = document.getElementById('hud-target-btn');
+      const setTargetBtn = document.getElementById('set-target-btn');
+      const resetTargetBtn = document.getElementById('reset-target-btn');
+      const targetModeBanner = document.getElementById('target-mode-banner');
+
+      const balancePill = document.getElementById('balance-pill');
+      const meterBarFill = document.getElementById('meter-bar-fill');
+      const balanceLabel = document.getElementById('balance-label');
+      const tileBanner = document.getElementById('tile-banner');
+      const tileBannerText = document.getElementById('tile-banner-text');
+      const toastEl = document.getElementById('toast');
+
+      const opacitySlider = document.getElementById('opacity-slider');
+      const opacityVal = document.getElementById('opacity-val');
+      const zoomSlider = document.getElementById('zoom-slider');
+      const zoomVal = document.getElementById('zoom-val');
+
+      // ==========================================
+      // 3. UTILITIES & TOAST
+      // ==========================================
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      // ==========================================
+      // 4. BUILT-IN HIGH-CONTRAST SAMPLE ARTWORK
+      // ==========================================
+      function generateBuiltInSample() {
+        const c = document.createElement('canvas');
+        c.width = 1000;
+        c.height = 1250;
+        const ctx = c.getContext('2d');
+
+        // Sky gradient (warm dusk / classical landscape)
+        const sky = ctx.createLinearGradient(0, 0, 0, 820);
+        sky.addColorStop(0, '#1e293b');
+        sky.addColorStop(0.55, '#64748b');
+        sky.addColorStop(0.85, '#f59e0b');
+        sky.addColorStop(1, '#fef3c7');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, 1000, 1250);
+
+        // Luminous Sun / Focal Orb placed near golden ratio right-lower-mid
+        const sunX = 630;
+        const sunY = 520;
+        const sunGlow = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 260);
+        sunGlow.addColorStop(0, '#ffffff');
+        sunGlow.addColorStop(0.2, '#fde68a');
+        sunGlow.addColorStop(0.6, 'rgba(245, 158, 11, 0.28)');
+        sunGlow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        ctx.fillStyle = sunGlow;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 260, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Distant Mountain Ridge
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.moveTo(0, 760);
+        ctx.lineTo(220, 560);
+        ctx.lineTo(440, 690);
+        ctx.lineTo(740, 480);
+        ctx.lineTo(1000, 640);
+        ctx.lineTo(1000, 1250);
+        ctx.lineTo(0, 1250);
+        ctx.closePath();
+        ctx.fill();
+
+        // Midground Rolling Hill
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.moveTo(0, 840);
+        ctx.quadraticCurveTo(380, 680, 1000, 810);
+        ctx.lineTo(1000, 1250);
+        ctx.lineTo(0, 1250);
+        ctx.closePath();
+        ctx.fill();
+
+        // Winding River / Path leading eye into the spiral
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 24;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(180, 1250);
+        ctx.bezierCurveTo(220, 1020, 720, 960, 620, 760);
+        ctx.stroke();
+
+        // Foreground Cypress / Solitary Focal Tree Silhouette at Golden Intersection
+        ctx.fillStyle = '#090d16';
+        // Trunk & Canopy
+        ctx.beginPath();
+        ctx.moveTo(605, 920);
+        ctx.lineTo(625, 920);
+        ctx.lineTo(620, 720);
+        ctx.lineTo(610, 720);
+        ctx.closePath();
+        ctx.fill();
+
+        // Dramatic foliage clusters (high local contrast!)
+        const clusters = [
+          [615, 670, 68],
+          [570, 710, 48],
+          [662, 705, 52],
+          [615, 605, 46],
+          [588, 635, 38],
+          [644, 638, 40]
+        ];
+        clusters.forEach(([cx, cy, r]) => {
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Rim light highlights on foliage
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(615, 670, 66, -0.8, 0.7);
+        ctx.stroke();
+
+        // Foreground Rock Mass (Left Corner)
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.moveTo(0, 960);
+        ctx.quadraticCurveTo(240, 940, 340, 1250);
+        ctx.lineTo(0, 1250);
+        ctx.closePath();
+        ctx.fill();
+
+        return c.toDataURL('image/jpeg', 0.92);
+      }
+
+      // ==========================================
+      // 5. VISUAL WEIGHT & FOCAL POINT ANALYZER
+      // ==========================================
+      function analyzeVisualWeight(imgElement) {
+        try {
+          const sampleSize = 96;
+          const off = document.createElement('canvas');
+          off.width = sampleSize;
+          off.height = sampleSize;
+          const ctx = off.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(imgElement, 0, 0, sampleSize, sampleSize);
+          const { data } = ctx.getImageData(0, 0, sampleSize, sampleSize);
+
+          // Convert to luminance array
+          const lum = new Float32Array(sampleSize * sampleSize);
+          for (let i = 0; i < sampleSize * sampleSize; i++) {
+            const idx = i * 4;
+            lum[i] = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+          }
+
+          // Compute edge energy (Sobel gradient) + local contrast weighting
+          let sumWeight = 0;
+          let sumX = 0;
+          let sumY = 0;
+
+          for (let y = 1; y < sampleSize - 1; y++) {
+            for (let x = 1; x < sampleSize - 1; x++) {
+              const i = y * sampleSize + x;
+              const gx =
+                -lum[i - sampleSize - 1] + lum[i - sampleSize + 1] +
+                -2 * lum[i - 1] + 2 * lum[i + 1] +
+                -lum[i + sampleSize - 1] + lum[i + sampleSize + 1];
+
+              const gy =
+                -lum[i - sampleSize - 1] - 2 * lum[i - sampleSize] - lum[i - sampleSize + 1] +
+                lum[i + sampleSize - 1] + 2 * lum[i + sampleSize] + lum[i + sampleSize + 1];
+
+              const edgeMag = Math.hypot(gx, gy);
+
+              // Subtle center bias to avoid border artifacts
+              const nx = x / sampleSize;
+              const ny = y / sampleSize;
+              const borderDist = Math.min(nx, 1 - nx, ny, 1 - ny);
+              const borderMask = Math.min(1, borderDist * 6);
+
+              // Square edge energy so crisp focal subjects dominate diffuse gradients
+              const w = Math.pow(edgeMag, 2.1) * borderMask;
+              sumWeight += w;
+              sumX += nx * w;
+              sumY += ny * w;
+            }
+          }
+
+          if (sumWeight > 0) {
+            state.focalNorm = {
+              x: Math.max(0.08, Math.min(0.92, sumX / sumWeight)),
+              y: Math.max(0.08, Math.min(0.92, sumY / sumWeight))
+            };
+          } else {
+            state.focalNorm = { x: 0.5, y: 0.5 };
+          }
+        } catch (err) {
+          state.focalNorm = { x: 0.5, y: 0.5 };
+        }
+      }
+
+      // ==========================================
+      // 6. CROP FRAME & RESPONSIVE LAYOUT ENGINE
+      // ==========================================
+      function updateCropFrameLayout() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+
+        // Safe padding around the crop frame so controls don't obscure edges
+        const isLandscapeScreen = vw > vh && vh < 540;
+        const padTop = 64;
+        const padBottom = isLandscapeScreen ? 24 : 185;
+        const padLeft = 20;
+        const padRight = isLandscapeScreen ? 360 : 20;
+
+        const availW = Math.max(160, vw - padLeft - padRight);
+        const availH = Math.max(160, vh - padTop - padBottom);
+
+        let targetRatio = availW / availH;
+        if (state.ratioKey !== 'full') {
+          const [rw, rh] = state.ratioKey.split(':').map(Number);
+          const baseRatio = rw / rh; // e.g. 4/5 = 0.8 (portrait)
+          targetRatio = state.frameOrientation === 'portrait' ? baseRatio : 1 / baseRatio;
+        }
+
+        let frameW = availW;
+        let frameH = frameW / targetRatio;
+
+        if (frameH > availH) {
+          frameH = availH;
+          frameW = frameH * targetRatio;
+        }
+
+        cropFrame.style.width = `${Math.round(frameW)}px`;
+        cropFrame.style.height = `${Math.round(frameH)}px`;
+
+        // Store exact screen position of cropFrame
+        const left = padLeft + (availW - frameW) / 2;
+        const top = padTop + (availH - frameH) / 2;
+        cropFrame.style.position = 'fixed';
+        cropFrame.style.left = `${Math.round(left)}px`;
+        cropFrame.style.top = `${Math.round(top)}px`;
+
+        state.frameRect = { left, top, width: frameW, height: frameH };
+
+        renderCompositionOverlay();
+        renderQuadrantGrid();
+        applyImageTransform();
+      }
+
+      // ==========================================
+      // 7. FIBONACCI SPIRAL & COMPOSITION OVERLAYS
+      // ==========================================
+      function renderCompositionOverlay() {
+        const { width: W, height: H } = state.frameRect;
+        if (W <= 0 || H <= 0) return;
+
+        compSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+        compSvg.innerHTML = '';
+
+        if (state.guideMode === 'off') {
+          focalDot.style.opacity = '0';
+          return;
+        }
+        focalDot.style.opacity = '1';
+
+        const phi = 1.61803398875;
+        const invPhi = 1 / phi; // ~0.618034
+
+        if (state.guideMode === 'thirds') {
+          const x1 = W / 3, x2 = (2 * W) / 3;
+          const y1 = H / 3, y2 = (2 * H) / 3;
+          compSvg.innerHTML = `
+            <g stroke="rgba(255,255,255,0.42)" stroke-width="1.2">
+              <line x1="${x1}" y1="0" x2="${x1}" y2="${H}" />
+              <line x1="${x2}" y1="0" x2="${x2}" y2="${H}" />
+              <line x1="0" y1="${y1}" x2="${W}" y2="${y1}" />
+              <line x1="0" y1="${y2}" x2="${W}" y2="${y2}" />
+            </g>
+            <g fill="rgba(245,158,11,0.85)">
+              <circle cx="${x1}" cy="${y1}" r="4.5" />
+              <circle cx="${x2}" cy="${y1}" r="4.5" />
+              <circle cx="${x1}" cy="${y2}" r="4.5" />
+              <circle cx="${x2}" cy="${y2}" r="4.5" />
+            </g>
+          `;
+          // Closest thirds intersection to current spiralEyeNorm
+          state.spiralEyeNorm = {
+            x: state.spiralFlipH ? 1 / 3 : 2 / 3,
+            y: state.spiralFlipV ? 1 / 3 : 2 / 3
+          };
+          return;
+        }
+
+        if (state.guideMode === 'armature') {
+          // Dynamic Symmetry / Baroque + Sinister Diagonals & Reciprocals
+          compSvg.innerHTML = `
+            <g stroke="rgba(255,255,255,0.38)" stroke-width="1.2">
+              <line x1="0" y1="0" x2="${W}" y2="${H}" />
+              <line x1="${W}" y1="0" x2="0" y2="${H}" />
+              <line x1="${W * invPhi}" y1="0" x2="${W * invPhi}" y2="${H}" stroke-dasharray="5 5" />
+              <line x1="${W * (1 - invPhi)}" y1="0" x2="${W * (1 - invPhi)}" y2="${H}" stroke-dasharray="5 5" />
+              <line x1="0" y1="${H * invPhi}" x2="${W}" y2="${H * invPhi}" stroke-dasharray="5 5" />
+              <line x1="0" y1="${H * (1 - invPhi)}" x2="${W}" y2="${H * (1 - invPhi)}" stroke-dasharray="5 5" />
+            </g>
+            <circle cx="${W * (state.spiralFlipH ? 1 - invPhi : invPhi)}" cy="${H * (state.spiralFlipV ? 1 - invPhi : invPhi)}" r="6" fill="rgba(245,158,11,0.9)" />
+          `;
+          state.spiralEyeNorm = {
+            x: state.spiralFlipH ? 1 - invPhi : invPhi,
+            y: state.spiralFlipV ? 1 - invPhi : invPhi
+          };
+          return;
+        }
+
+        // FIBONACCI SPIRAL + GOLDEN SUBDIVISIONS
+        // Build canonical golden spiral in normalized [0..1] x [0..1] space, then transform!
+        const steps = 9;
+        let rx = 0, ry = 0, rw = 1, rh = 1;
+        const boxes = [];
+        let pathD = '';
+
+        // Canonical spiral starts at bottom-left (0,1), curves up-left -> top-right -> right-down -> inward to eye (~0.7236, 0.7236)
+        for (let i = 0; i < steps; i++) {
+          const dir = i % 4; // 0: left square, 1: top square, 2: right square, 3: bottom square
+          let sx, sy, sSize, startX, startY, endX, endY, radX, radY;
+
+          if (dir === 0) {
+            sSize = rw * invPhi;
+            sx = rx; sy = ry;
+            // Arc from bottom-left (sx, sy+rh) to top-right of square (sx+sSize, sy)
+            startX = sx; startY = sy + rh;
+            endX = sx + sSize; endY = sy;
+            radX = sSize; radY = rh;
+            rx += sSize;
+            rw -= sSize;
+          } else if (dir === 1) {
+            sSize = rh * invPhi;
+            sx = rx; sy = ry;
+            // Arc from top-left (sx, sy) to bottom-right of square (sx+rw, sy+sSize)
+            startX = sx; startY = sy;
+            endX = sx + rw; endY = sy + sSize;
+            radX = rw; radY = sSize;
+            ry += sSize;
+            rh -= sSize;
+          } else if (dir === 2) {
+            sSize = rw * invPhi;
+            sx = rx + rw - sSize; sy = ry;
+            // Arc from top-right (sx+sSize, sy) to bottom-left of square (sx, sy+rh)
+            startX = sx + sSize; startY = sy;
+            endX = sx; endY = sy + rh;
+            radX = sSize; radY = rh;
+            rw -= sSize;
+          } else {
+            sSize = rh * invPhi;
+            sx = rx; sy = ry + rh - sSize;
+            // Arc from bottom-right (sx+rw, sy+sSize) to top-left of square (sx, sy)
+            startX = sx + rw; startY = sy + sSize;
+            endX = sx; endY = sy;
+            radX = rw; radY = sSize;
+            rh -= sSize;
+          }
+
+          boxes.push({ x: sx, y: sy, w: (dir % 2 === 0 ? sSize : rw), h: (dir % 2 === 0 ? rh : sSize) });
+
+          if (i === 0) {
+            pathD += `M ${startX} ${startY} `;
+          }
+          pathD += `A ${radX} ${radY} 0 0 1 ${endX} ${endY} `;
+        }
+
+        // Canonical Eye center
+        const canonicalEye = { x: rx + rw * 0.5, y: ry + rh * 0.5 };
+
+        // Map normalized point (nx, ny) through flipH, flipV, and spiralRot (0, 90, 180, 270)
+        function mapPoint(nx, ny) {
+          let x = state.spiralFlipH ? 1 - nx : nx;
+          let y = state.spiralFlipV ? 1 - ny : ny;
+
+          if (state.spiralRot === 90) {
+            const tx = x;
+            x = 1 - y;
+            y = tx;
+          } else if (state.spiralRot === 180) {
+            x = 1 - x;
+            y = 1 - y;
+          } else if (state.spiralRot === 270) {
+            const tx = x;
+            x = y;
+            y = 1 - tx;
+          }
+          return { x, y };
+        }
+
+        const mappedEye = mapPoint(canonicalEye.x, canonicalEye.y);
+        state.spiralEyeNorm = mappedEye;
+
+        // Build SVG transform string for the canonical [0..1] geometry into [0..W] x [0..H]
+        // We compute it cleanly via an SVG matrix or nested <g> transforms
+        const cx = W / 2;
+        const cy = H / 2;
+        const sx = state.spiralFlipH ? -1 : 1;
+        const sy = state.spiralFlipV ? -1 : 1;
+
+        // Because W and H might differ when rotating 90/270, we transform in normalized [0..1] space first, then scale to (W, H)!
+        const normTransform = `
+          translate(0.5, 0.5)
+          rotate(${state.spiralRot})
+          scale(${sx}, ${sy})
+          translate(-0.5, -0.5)
+        `;
+
+        const boxRects = boxes.map(b =>
+          `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="0.0022" />`
+        ).join('');
+
+        const eyeX = mappedEye.x * W;
+        const eyeY = mappedEye.y * H;
+        const eyeColor = state.isGoldenLocked ? '#f59e0b' : 'rgba(255, 255, 255, 0.88)';
+        const spiralColor = state.isGoldenLocked ? '#f59e0b' : 'rgba(255, 255, 255, 0.85)';
+
+        compSvg.innerHTML = `
+          <g transform="scale(${W}, ${H})">
+            <g transform="${normTransform}">
+              ${boxRects}
+              <path d="${pathD}" fill="none" stroke="${spiralColor}" stroke-width="0.0045" stroke-linecap="round" />
+            </g>
+          </g>
+          <!-- Spiral Eye Sweet Spot Target -->
+          <g id="spiral-eye-target">
+            <circle cx="${eyeX}" cy="${eyeY}" r="18" fill="${state.isGoldenLocked ? 'rgba(245,158,11,0.25)' : 'rgba(255,255,255,0.08)'}" stroke="${eyeColor}" stroke-width="1.5" stroke-dasharray="3 3" />
+            <circle cx="${eyeX}" cy="${eyeY}" r="4.5" fill="${eyeColor}" />
+          </g>
+        `;
+      }
+
+      // ==========================================
+      // 8. IMAGE TRANSFORM & QUADRANT TILE ZOOM
+      // ==========================================
+      function getBaseCoverScale() {
+        const { width: fW, height: fH } = state.frameRect;
+        if (!state.imgNaturalW || !state.imgNaturalH) return 1;
+        return Math.max(fW / state.imgNaturalW, fH / state.imgNaturalH);
+      }
+
+      function applyImageTransform() {
+        const { left: fL, top: fT, width: fW, height: fH } = state.frameRect;
+        const baseScale = getBaseCoverScale();
+        const fullScale = baseScale * state.userScale;
+
+        const imgFullW = state.imgNaturalW * fullScale;
+        const imgFullH = state.imgNaturalH * fullScale;
+
+        // Top-left of image in Full Crop Frame coordinates (centered + panX/panY)
+        const relX = (fW - imgFullW) / 2 + state.panX;
+        const relY = (fH - imgFullH) / 2 + state.panY;
+
+        // Apply Quadrant Tile magnification if gridSize > 1
+        const N = state.gridSize;
+        const tileCol = state.activeTile % N;
+        const tileRow = Math.floor(state.activeTile / N);
+
+        // With optional 10% overlap so adjacent canvas sections share registration landmarks
+        const overlapFactor = (N > 1 && state.tileOverlap) ? 0.90 : 1.0;
+        const tileZoom = N * overlapFactor;
+
+        // Normalized center of the active tile inside the full cropFrame [0..1]
+        const tileCenterNormX = (tileCol + 0.5) / N;
+        const tileCenterNormY = (tileRow + 0.5) / N;
+
+        // Screen position of image after zooming into the selected quadrant
+        const finalScale = fullScale * tileZoom;
+        const screenX = fL + (fW / 2) + (relX - tileCenterNormX * fW) * tileZoom;
+        const screenY = fT + (fH / 2) + (relY - tileCenterNormY * fH) * tileZoom;
+
+        refImg.style.width = `${state.imgNaturalW}px`;
+        refImg.style.height = `${state.imgNaturalH}px`;
+        refImg.style.transform = `translate3d(${screenX}px, ${screenY}px, 0) scale(${finalScale})`;
+        refImg.style.opacity = state.isPeeking ? '0' : String(state.opacity);
+
+        state.lastImgTransform = { screenX, screenY, finalScale };
+
+        // Apply visual filters
+        const filters = [];
+        if (state.grayscale) filters.push('grayscale(100%)');
+        if (state.invert) filters.push('invert(100%)');
+        refImg.style.filter = filters.join(' ');
+
+        // Update Focal Point & Composition Balance Signal
+        updateCompositionSignal(screenX, screenY, finalScale);
+      }
+
+      // ==========================================
+      // 9. REAL-TIME HARMONIC BALANCE & HAPTICS
+      // ==========================================
+      function updateCompositionSignal(imgScreenX, imgScreenY, finalScale) {
+        const { left: fL, top: fT, width: fW, height: fH } = state.frameRect;
+
+        // Map image's focal centroid to screen coordinates
+        const focalScreenX = imgScreenX + state.focalNorm.x * state.imgNaturalW * finalScale;
+        const focalScreenY = imgScreenY + state.focalNorm.y * state.imgNaturalH * finalScale;
+
+        focalDot.style.left = `${focalScreenX}px`;
+        focalDot.style.top = `${focalScreenY}px`;
+        focalDot.classList.toggle('manual', state.isManualFocal);
+
+        // Hide balance evaluation when zoomed into a sub-quadrant tile
+        if (state.gridSize > 1) {
+          balancePill.classList.remove('locked');
+          balanceLabel.textContent = `Tile ${state.activeTile + 1}/${state.gridSize * state.gridSize}`;
+          meterBarFill.style.width = '100%';
+          cropFrame.classList.remove('golden-locked');
+          return;
+        }
+
+        // Target Fibonacci Spiral Eye in screen coordinates
+        const eyeScreenX = fL + state.spiralEyeNorm.x * fW;
+        const eyeScreenY = fT + state.spiralEyeNorm.y * fH;
+
+        const dist = Math.hypot(focalScreenX - eyeScreenX, focalScreenY - eyeScreenY);
+        const maxRefDist = Math.hypot(fW, fH) * 0.45;
+        const score = Math.max(0, Math.min(100, Math.round((1 - dist / maxRefDist) * 100)));
+
+        meterBarFill.style.width = `${score}%`;
+
+        // Sweet spot threshold: within 7.5% of frame diagonal
+        const lockThreshold = Math.hypot(fW, fH) * 0.075;
+        const nowLocked = dist <= lockThreshold && state.guideMode !== 'off';
+
+        if (nowLocked !== state.isGoldenLocked) {
+          state.isGoldenLocked = nowLocked;
+          renderCompositionOverlay();
+
+          if (nowLocked) {
+            balancePill.classList.add('locked');
+            cropFrame.classList.add('golden-locked');
+            focalDot.classList.add('locked');
+            balanceLabel.textContent = state.isManualFocal ? 'SUBJECT LOCKED' : 'GOLDEN LOCK';
+
+            // Subtle haptic feedback on supported mobile devices
+            const now = Date.now();
+            if (navigator.vibrate && now - state.lastVibrateTime > 800) {
+              navigator.vibrate(25);
+              state.lastVibrateTime = now;
+            }
+          } else {
+            balancePill.classList.remove('locked');
+            cropFrame.classList.remove('golden-locked');
+            focalDot.classList.remove('locked');
+            balanceLabel.textContent = `${score}% Balance`;
+          }
+        } else if (!nowLocked) {
+          balanceLabel.textContent = `${score}% Balance`;
+        } else if (nowLocked) {
+          balanceLabel.textContent = state.isManualFocal ? 'SUBJECT LOCKED' : 'GOLDEN LOCK';
+        }
+      }
+
+      // ==========================================
+      // 9B. MANUAL SUBJECT FOCAL TARGET CONTROLS
+      // ==========================================
+      function syncTargetButtonsUI() {
+        hudTargetBtn.classList.toggle('active', state.isSettingTarget);
+        setTargetBtn.classList.toggle('active', state.isSettingTarget);
+        setTargetBtn.textContent = state.isSettingTarget ? '⌖ Tap Image Subject...' : '⌖ Set Subject Target';
+        targetModeBanner.classList.toggle('visible', state.isSettingTarget);
+        resetTargetBtn.style.display = state.isManualFocal ? 'inline-flex' : 'none';
+      }
+
+      function toggleSetTargetMode(forceState = null) {
+        state.isSettingTarget = forceState !== null ? forceState : !state.isSettingTarget;
+        if (state.isSettingTarget && state.gridSize > 1) {
+          setGridMode(1);
+        }
+        syncTargetButtonsUI();
+        if (state.isSettingTarget) {
+          showToast('Tap or drag on your subject to pin focal point');
+        }
+      }
+
+      function placeManualFocalAtScreen(clientX, clientY) {
+        const { screenX, screenY, finalScale } = state.lastImgTransform;
+        const imgW = state.imgNaturalW * finalScale;
+        const imgH = state.imgNaturalH * finalScale;
+        if (imgW <= 0 || imgH <= 0) return;
+
+        const nx = Math.max(0.02, Math.min(0.98, (clientX - screenX) / imgW));
+        const ny = Math.max(0.02, Math.min(0.98, (clientY - screenY) / imgH));
+
+        state.focalNorm = { x: nx, y: ny };
+        state.isManualFocal = true;
+        syncTargetButtonsUI();
+        applyImageTransform();
+      }
+
+      function resetToAutoDetectFocal() {
+        state.isManualFocal = false;
+        state.isSettingTarget = false;
+        analyzeVisualWeight(refImg);
+        syncTargetButtonsUI();
+        applyImageTransform();
+        showToast('Restored automatic visual-weight focal point');
+      }
+
+      // ==========================================
+      // 10. ONE-TAP AUTO-BALANCE ALGORITHM
+      // ==========================================
+      function autoBalanceComposition() {
+        if (state.isLocked) {
+          showToast('Unlock reference first to Auto-Balance');
+          return;
+        }
+
+        // Return to 1x1 full view if currently in a quadrant tile
+        if (state.gridSize > 1) {
+          setGridMode(1);
+        }
+
+        const { width: fW, height: fH } = state.frameRect;
+        // Give enough zoom headroom (at least 1.18x) so focal point can reach the spiral eye without leaving bare margins
+        state.userScale = Math.max(state.userScale, 1.22);
+        zoomSlider.value = Math.round(state.userScale * 100);
+        zoomVal.textContent = `${zoomSlider.value}%`;
+
+        const baseScale = getBaseCoverScale();
+        const fullScale = baseScale * state.userScale;
+        const imgW = state.imgNaturalW * fullScale;
+        const imgH = state.imgNaturalH * fullScale;
+
+        // Desired offset so focalNorm aligns with spiralEyeNorm
+        const targetEyeX = state.spiralEyeNorm.x * fW;
+        const targetEyeY = state.spiralEyeNorm.y * fH;
+
+        let desiredRelX = targetEyeX - state.focalNorm.x * imgW;
+        let desiredRelY = targetEyeY - state.focalNorm.y * imgH;
+
+        // Clamp so image never leaves empty transparent gaps inside the crop frame
+        const minRelX = fW - imgW;
+        const maxRelX = 0;
+        const minRelY = fH - imgH;
+        const maxRelY = 0;
+
+        desiredRelX = Math.max(minRelX, Math.min(maxRelX, desiredRelX));
+        desiredRelY = Math.max(minRelY, Math.min(maxRelY, desiredRelY));
+
+        state.panX = desiredRelX - (fW - imgW) / 2;
+        state.panY = desiredRelY - (fH - imgH) / 2;
+
+        applyImageTransform();
+        showToast(state.isManualFocal
+          ? 'Centered pinned subject on Fibonacci Spiral Eye'
+          : 'Aligned focal weight with Fibonacci Spiral');
+      }
+
+      // ==========================================
+      // 11. LARGE CANVAS QUADRANT / TILE MODE
+      // ==========================================
+      function setGridMode(size) {
+        state.gridSize = size;
+        state.activeTile = 0;
+
+        document.querySelectorAll('[data-grid]').forEach(btn => {
+          btn.classList.toggle('active', Number(btn.dataset.grid) === size);
+        });
+
+        // Build mini tile selector matrix in drawer
+        const matrix = document.getElementById('tile-matrix');
+        matrix.className = `tile-matrix grid-${size}`;
+        matrix.innerHTML = '';
+
+        const total = size * size;
+        for (let i = 0; i < total; i++) {
+          const btn = document.createElement('button');
+          btn.className = `tile-btn ${i === 0 ? 'active' : ''}`;
+          btn.dataset.tile = String(i);
+          btn.textContent = size === 1 ? 'Full' : String(i + 1);
+          btn.addEventListener('click', () => selectTile(i));
+          matrix.appendChild(btn);
+        }
+
+        renderQuadrantGrid();
+        updateTileBanner();
+        applyImageTransform();
+      }
+
+      function selectTile(idx) {
+        state.activeTile = idx;
+        document.querySelectorAll('.tile-btn').forEach(btn => {
+          btn.classList.toggle('active', Number(btn.dataset.tile) === idx);
+        });
+        renderQuadrantGrid();
+        updateTileBanner();
+        applyImageTransform();
+      }
+
+      function renderQuadrantGrid() {
+        const N = state.gridSize;
+        if (N === 1) {
+          quadGridOverlay.classList.remove('active');
+          quadGridOverlay.innerHTML = '';
+          return;
+        }
+
+        quadGridOverlay.classList.add('active');
+        quadGridOverlay.style.gridTemplateColumns = `repeat(${N}, 1fr)`;
+        quadGridOverlay.style.gridTemplateRows = `repeat(${N}, 1fr)`;
+        quadGridOverlay.innerHTML = '';
+
+        const labels2x2 = ['1 · TL', '2 · TR', '3 · BL', '4 · BR'];
+        for (let i = 0; i < N * N; i++) {
+          const cell = document.createElement('div');
+          cell.className = `quad-cell ${i === state.activeTile ? 'selected' : ''}`;
+          const lbl = document.createElement('span');
+          lbl.className = 'quad-label';
+          lbl.textContent = N === 2 ? labels2x2[i] : `T${i + 1}`;
+          cell.appendChild(lbl);
+          quadGridOverlay.appendChild(cell);
+        }
+      }
+
+      function updateTileBanner() {
+        if (state.gridSize === 1) {
+          tileBanner.classList.remove('visible');
+          return;
+        }
+        const total = state.gridSize * state.gridSize;
+        const names2x2 = ['Top-Left', 'Top-Right', 'Bottom-Left', 'Bottom-Right'];
+        const desc = state.gridSize === 2 ? ` (${names2x2[state.activeTile]})` : '';
+        tileBannerText.textContent = `Canvas Tile ${state.activeTile + 1} / ${total}${desc}`;
+        tileBanner.classList.add('visible');
+      }
+
+      // ==========================================
+      // 12. MULTI-TOUCH GESTURES (PAN & PINCH ZOOM)
+      // ==========================================
+      const pointers = new Map();
+      let initialPinchDist = 0;
+      let initialUserScale = 1;
+      let lastCentroid = { x: 0, y: 0 };
+
+      function getPointerCentroid() {
+        let sx = 0, sy = 0;
+        pointers.forEach(p => { sx += p.x; sy += p.y; });
+        return { x: sx / pointers.size, y: sy / pointers.size };
+      }
+
+      function getPointerDistance() {
+        const pts = Array.from(pointers.values());
+        if (pts.length < 2) return 0;
+        return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      }
+
+      stage.addEventListener('pointerdown', (e) => {
+        if (state.isSettingTarget) {
+          pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          stage.setPointerCapture(e.pointerId);
+          placeManualFocalAtScreen(e.clientX, e.clientY);
+          return;
+        }
+        if (state.isLocked) {
+          showToast('Reference is locked — tap Unlocked to adjust');
+          return;
+        }
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        stage.setPointerCapture(e.pointerId);
+
+        if (pointers.size === 1) {
+          lastCentroid = { x: e.clientX, y: e.clientY };
+        } else if (pointers.size === 2) {
+          initialPinchDist = getPointerDistance();
+          initialUserScale = state.userScale;
+          lastCentroid = getPointerCentroid();
+        }
+      });
+
+      stage.addEventListener('pointermove', (e) => {
+        if (!pointers.has(e.pointerId)) return;
+        if (state.isSettingTarget) {
+          pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          placeManualFocalAtScreen(e.clientX, e.clientY);
+          return;
+        }
+        if (state.isLocked) return;
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        const tileFactor = state.gridSize * ((state.gridSize > 1 && state.tileOverlap) ? 0.90 : 1.0);
+
+        if (pointers.size === 1) {
+          const dx = (e.clientX - lastCentroid.x) / tileFactor;
+          const dy = (e.clientY - lastCentroid.y) / tileFactor;
+          state.panX += dx;
+          state.panY += dy;
+          lastCentroid = { x: e.clientX, y: e.clientY };
+          applyImageTransform();
+        } else if (pointers.size === 2) {
+          const dist = getPointerDistance();
+          if (initialPinchDist > 10) {
+            const ratio = dist / initialPinchDist;
+            const nextScale = Math.max(0.25, Math.min(3.5, initialUserScale * ratio));
+            state.userScale = nextScale;
+            zoomSlider.value = Math.round(nextScale * 100);
+            zoomVal.textContent = `${zoomSlider.value}%`;
+          }
+
+          const centroid = getPointerCentroid();
+          state.panX += (centroid.x - lastCentroid.x) / tileFactor;
+          state.panY += (centroid.y - lastCentroid.y) / tileFactor;
+          lastCentroid = centroid;
+          applyImageTransform();
+        }
+      });
+
+      function handlePointerUp(e) {
+        const wasSetting = state.isSettingTarget && pointers.has(e.pointerId);
+        pointers.delete(e.pointerId);
+        if (wasSetting && pointers.size === 0) {
+          toggleSetTargetMode(false);
+          showToast('Subject pinned — pan or tap Auto-Balance');
+          return;
+        }
+        if (pointers.size === 1) {
+          const remaining = Array.from(pointers.values())[0];
+          lastCentroid = { x: remaining.x, y: remaining.y };
+        }
+      }
+
+      stage.addEventListener('pointerup', handlePointerUp);
+      stage.addEventListener('pointercancel', handlePointerUp);
+
+      // Desktop Wheel Zoom Support
+      stage.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        if (state.isLocked) return;
+        const delta = e.deltaY < 0 ? 1.06 : 0.94;
+        state.userScale = Math.max(0.25, Math.min(3.5, state.userScale * delta));
+        zoomSlider.value = Math.round(state.userScale * 100);
+        zoomVal.textContent = `${zoomSlider.value}%`;
+        applyImageTransform();
+      }, { passive: false });
+
+      // ==========================================
+      // 13. LIVE CAMERA STREAM & FALLBACK
+      // ==========================================
+      async function initCamera(deviceId = null) {
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error('Camera API unavailable');
+          }
+
+          if (state.stream) {
+            state.stream.getTracks().forEach(t => t.stop());
+          }
+
+          const constraints = {
+            audio: false,
+            video: deviceId
+              ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+              : { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+          };
+
+          const stream = await navigator.mediaDevices.getUserMedia(constraints);
+          state.stream = stream;
+          videoEl.srcObject = stream;
+          videoEl.style.display = 'block';
+          demoSurface.classList.remove('active');
+          state.demoMode = false;
+
+          // Enumerate cameras for multi-lens switching (e.g., Ultra-wide vs Main)
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          state.videoDevices = devices.filter(d => d.kind === 'videoinput');
+        } catch (err) {
+          enableDemoSurface();
+        }
+      }
+
+      function enableDemoSurface() {
+        if (state.stream) {
+          state.stream.getTracks().forEach(t => t.stop());
+          state.stream = null;
+        }
+        videoEl.style.display = 'none';
+        demoSurface.classList.add('active');
+        state.demoMode = true;
+      }
+
+      // ==========================================
+      // 14. UI EVENT BINDINGS
+      // ==========================================
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+          document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+          btn.classList.add('active');
+          document.getElementById(`pane-${btn.dataset.tab}`).classList.add('active');
+          document.getElementById('bottom-drawer').classList.remove('collapsed');
+        });
+      });
+
+      // Collapse Drawer
+      const collapseBtn = document.getElementById('collapse-btn');
+      const bottomDrawer = document.getElementById('bottom-drawer');
+      collapseBtn.addEventListener('click', () => {
+        const isCollapsed = bottomDrawer.classList.toggle('collapsed');
+        collapseBtn.textContent = isCollapsed ? '▴' : '▾';
+      });
+
+      // Photo Upload
+      document.getElementById('photo-input').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const url = URL.createObjectURL(file);
+        loadReferenceImage(url, true);
+      });
+
+      function loadReferenceImage(src, isUserUpload = false) {
+        refImg.onload = () => {
+          state.imgNaturalW = refImg.naturalWidth || 1000;
+          state.imgNaturalH = refImg.naturalHeight || 1000;
+          state.userScale = 1.0;
+          state.panX = 0;
+          state.panY = 0;
+          state.isManualFocal = false;
+          state.isSettingTarget = false;
+          zoomSlider.value = 100;
+          zoomVal.textContent = '100%';
+
+          analyzeVisualWeight(refImg);
+          syncTargetButtonsUI();
+          updateCropFrameLayout();
+          if (isUserUpload) {
+            showToast('Reference loaded — tap Target to pin subject or Auto-Balance');
+          }
+        };
+        refImg.src = src;
+      }
+
+      // Subject Target Buttons
+      hudTargetBtn.addEventListener('click', () => toggleSetTargetMode());
+      setTargetBtn.addEventListener('click', () => toggleSetTargetMode());
+      document.getElementById('done-target-btn').addEventListener('click', () => toggleSetTargetMode(false));
+      resetTargetBtn.addEventListener('click', resetToAutoDetectFocal);
+
+      // Opacity Slider
+      opacitySlider.addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        state.opacity = v / 100;
+        opacityVal.textContent = `${v}%`;
+        applyImageTransform();
+      });
+
+      // Zoom Slider
+      zoomSlider.addEventListener('input', (e) => {
+        if (state.isLocked) {
+          zoomSlider.value = Math.round(state.userScale * 100);
+          return;
+        }
+        const v = Number(e.target.value);
+        state.userScale = v / 100;
+        zoomVal.textContent = `${v}%`;
+        applyImageTransform();
+      });
+
+      // Peek / Blink Button (Hold to hide reference, or tap to toggle)
+      const peekBtn = document.getElementById('peek-btn');
+      const peekText = document.getElementById('peek-text');
+      let peekDownTime = 0;
+
+      peekBtn.addEventListener('pointerdown', () => {
+        peekDownTime = Date.now();
+        state.isPeeking = true;
+        peekBtn.classList.add('active');
+        peekText.textContent = 'Peeking';
+        applyImageTransform();
+      });
+
+      peekBtn.addEventListener('pointerup', () => {
+        const elapsed = Date.now() - peekDownTime;
+        // If held > 220ms, release restores image; if quick tap, toggle persistent peek
+        if (elapsed > 220) {
+          state.isPeeking = false;
+          peekBtn.classList.remove('active');
+          peekText.textContent = 'Peek';
+          applyImageTransform();
+        }
+      });
+
+      // Lock Reference Button
+      const lockBtn = document.getElementById('lock-btn');
+      lockBtn.addEventListener('click', () => {
+        state.isLocked = !state.isLocked;
+        lockBtn.classList.toggle('active', state.isLocked);
+        document.getElementById('lock-icon').textContent = state.isLocked ? '🔒' : '🔓';
+        document.getElementById('lock-label').textContent = state.isLocked ? 'Locked' : 'Unlocked';
+        showToast(state.isLocked ? 'Position locked for sketching' : 'Position unlocked');
+      });
+
+      // Fit to Frame
+      document.getElementById('fit-btn').addEventListener('click', () => {
+        if (state.isLocked) return showToast('Unlock reference first');
+        state.userScale = 1.0;
+        state.panX = 0;
+        state.panY = 0;
+        zoomSlider.value = 100;
+        zoomVal.textContent = '100%';
+        applyImageTransform();
+      });
+
+      // Auto-Balance Button
+      document.getElementById('auto-balance-btn').addEventListener('click', autoBalanceComposition);
+
+      // Monochrome & Invert Filters
+      const grayBtn = document.getElementById('grayscale-btn');
+      grayBtn.addEventListener('click', () => {
+        state.grayscale = !state.grayscale;
+        grayBtn.classList.toggle('active', state.grayscale);
+        applyImageTransform();
+      });
+
+      const invertBtn = document.getElementById('invert-btn');
+      invertBtn.addEventListener('click', () => {
+        state.invert = !state.invert;
+        invertBtn.classList.toggle('active', state.invert);
+        applyImageTransform();
+      });
+
+      // Aspect Ratio Chips
+      document.querySelectorAll('#ratio-chips .chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          document.querySelectorAll('#ratio-chips .chip').forEach(c => c.classList.remove('active'));
+          chip.classList.add('active');
+          state.ratioKey = chip.dataset.ratio;
+          updateCropFrameLayout();
+        });
+      });
+
+      // Portrait / Landscape Frame Toggle
+      const orientBtn = document.getElementById('orient-btn');
+      orientBtn.addEventListener('click', () => {
+        state.frameOrientation = state.frameOrientation === 'portrait' ? 'landscape' : 'portrait';
+        orientBtn.textContent = state.frameOrientation === 'portrait' ? 'Portrait ▯' : 'Landscape ▭';
+        updateCropFrameLayout();
+      });
+
+      // Guide Mode Cycle
+      const guideModes = [
+        { key: 'fibonacci', label: 'Guide: Fibonacci' },
+        { key: 'thirds', label: 'Guide: Thirds' },
+        { key: 'armature', label: 'Guide: Symmetry' },
+        { key: 'off', label: 'Guide: Off' }
+      ];
+      let guideIdx = 0;
+      const guideModeBtn = document.getElementById('guide-mode-btn');
+      guideModeBtn.addEventListener('click', () => {
+        guideIdx = (guideIdx + 1) % guideModes.length;
+        state.guideMode = guideModes[guideIdx].key;
+        guideModeBtn.textContent = guideModes[guideIdx].label;
+        renderCompositionOverlay();
+        applyImageTransform();
+      });
+
+      // Spiral Flip H / V / Rotate 90
+      document.getElementById('flip-h-btn').addEventListener('click', () => {
+        state.spiralFlipH = !state.spiralFlipH;
+        renderCompositionOverlay();
+        applyImageTransform();
+      });
+
+      document.getElementById('flip-v-btn').addEventListener('click', () => {
+        state.spiralFlipV = !state.spiralFlipV;
+        renderCompositionOverlay();
+        applyImageTransform();
+      });
+
+      document.getElementById('rotate-spiral-btn').addEventListener('click', () => {
+        state.spiralRot = (state.spiralRot + 90) % 360;
+        renderCompositionOverlay();
+        applyImageTransform();
+      });
+
+      // Quadrant Grid Buttons
+      document.querySelectorAll('[data-grid]').forEach(btn => {
+        btn.addEventListener('click', () => setGridMode(Number(btn.dataset.grid)));
+      });
+
+      document.getElementById('exit-tile-btn').addEventListener('click', () => setGridMode(1));
+
+      // Registration Crosshairs Toggle
+      const crosshairsBtn = document.getElementById('crosshairs-btn');
+      crosshairsBtn.addEventListener('click', () => {
+        state.showCrosshairs = !state.showCrosshairs;
+        crosshairsBtn.classList.toggle('active', state.showCrosshairs);
+        crosshairsLayer.classList.toggle('active', state.showCrosshairs);
+      });
+
+      // Tile Overlap Toggle
+      const overlapBtn = document.getElementById('overlap-btn');
+      overlapBtn.addEventListener('click', () => {
+        state.tileOverlap = !state.tileOverlap;
+        overlapBtn.textContent = `10% Tile Overlap: ${state.tileOverlap ? 'ON' : 'OFF'}`;
+        applyImageTransform();
+      });
+
+      // Camera Controls
+      document.getElementById('switch-cam-btn').addEventListener('click', () => {
+        if (state.videoDevices.length <= 1) {
+          initCamera();
+          showToast('Refreshing camera feed');
+          return;
+        }
+        state.currentDeviceIdx = (state.currentDeviceIdx + 1) % state.videoDevices.length;
+        const nextDev = state.videoDevices[state.currentDeviceIdx];
+        initCamera(nextDev.deviceId);
+        showToast(`Switched lens: ${nextDev.label || 'Camera ' + (state.currentDeviceIdx + 1)}`);
+      });
+
+      const demoModeBtn = document.getElementById('demo-mode-btn');
+      demoModeBtn.addEventListener('click', () => {
+        if (state.demoMode) {
+          initCamera();
+          demoModeBtn.classList.remove('active');
+        } else {
+          enableDemoSurface();
+          demoModeBtn.classList.add('active');
+          showToast('Switched to Paper Demo Surface');
+        }
+      });
+
+      const torchBtn = document.getElementById('torch-btn');
+      torchBtn.addEventListener('click', async () => {
+        if (!state.stream) return showToast('Torch requires active camera');
+        const track = state.stream.getVideoTracks()[0];
+        const caps = track.getCapabilities ? track.getCapabilities() : {};
+        if (!caps.torch) {
+          return showToast('Torch not supported on this lens');
+        }
+        state.torchOn = !state.torchOn;
+        await track.applyConstraints({ advanced: [{ torch: state.torchOn }] });
+        torchBtn.classList.toggle('active', state.torchOn);
+      });
+
+      // ==========================================
+      // 15. INITIALIZATION & RESIZE HANDLER
+      // ==========================================
+      window.addEventListener('resize', updateCropFrameLayout);
+
+      // Start camera & load initial sample painting
+      initCamera();
+      loadReferenceImage(generateBuiltInSample(), false);
+    })();
+  </script>
+</body>
+</html>
