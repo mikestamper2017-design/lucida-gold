@@ -468,7 +468,7 @@
       <!-- Empty State Card -->
       <div id="empty-prompt">
         <h2>Project Reference &amp; Fibonacci Guide</h2>
-        <p>Load a photo from your library to trace over your paper or canvas with live Golden Ratio alignment.</p>
+        <p>Load a photo from your library to get a suggested Fibonacci layout and trace over your paper or canvas.</p>
         <button type="button" class="btn btn-gold" style="width:100%; height:38px;" data-action="upload-photo">Choose Photo from Library</button>
       </div>
 
@@ -505,13 +505,13 @@
         <!-- TRACE TAB -->
         <div class="tab-panel active" id="panel-trace">
           <div class="control-row">
-            <span class="row-caption">Reference Transform &amp; Alignment</span>
-            <button type="button" class="btn btn-gold" data-action="auto-balance">✦ Auto-Balance</button>
-            <button type="button" class="btn" data-action="reset-transform">↺ Reset View</button>
+            <span class="row-caption">Suggested Layout &amp; Override Controls</span>
+            <button type="button" class="btn btn-gold" data-action="re-suggest">✦ Re-Suggest Layout</button>
+            <button type="button" class="btn" data-action="reset-transform">↺ Center Fit</button>
             <button type="button" class="btn" id="btn-spiral-toggle" data-action="toggle-spiral">🌀 Spiral: On</button>
           </div>
           <div class="control-row">
-            <span class="status-note">Drag to pan, pinch/scroll to zoom. Tap <strong>⌖ Target</strong> to pin a person or tree as your focal anchor.</span>
+            <span class="status-note" id="layout-hint">Photos automatically get a suggested focal anchor, spiral sweep, and crop on load. Drag, zoom, or tap <strong>⌖ Target</strong> anytime to override.</span>
           </div>
         </div>
 
@@ -586,7 +586,8 @@
         // Subject target in normalized photo coordinates (0..1, 0..1)
         targetMode: false,
         subjectTarget: { x: 0.5, y: 0.45 },
-        autoFocalPoint: { x: 0.5, y: 0.45 },
+        suggestedFocalPoint: { x: 0.5, y: 0.45 },
+        hasSuggestedLayout: false,
         // Large canvas grid
         gridMode: 'full', // 'full' | '2x2' | '3x3'
         activeTile: 0,
@@ -616,6 +617,7 @@
       const alignmentText = document.getElementById('alignment-text');
       const framePill = document.getElementById('frame-pill');
       const cameraStatus = document.getElementById('camera-status');
+      const layoutHint = document.getElementById('layout-hint');
 
       function resizeCanvas() {
         const rect = stage.getBoundingClientRect();
@@ -628,7 +630,6 @@
 
       window.addEventListener('resize', resizeCanvas);
 
-      // Compute primary composition frame rect inside stage
       function getCompositionFrame() {
         const rect = stage.getBoundingClientRect();
         const pad = 16;
@@ -657,18 +658,15 @@
         };
       }
 
-      // Compute the Golden Spiral "eye" point inside the composition frame
       function getSpiralEyeInFrame(frame) {
-        // Golden ratio split ~0.618 / 0.382
         let ex = 0.618;
         let ey = 0.382;
         if (state.spiralFlipH) ex = 1 - ex;
         if (state.spiralFlipV) ey = 1 - ey;
 
-        // Rotate around center (0.5, 0.5)
         let cx = ex - 0.5;
         let cy = ey - 0.5;
-        const turns = ((state.spiralRot % 360) + 360) % 360 / 90;
+        const turns = (((state.spiralRot % 360) + 360) % 360) / 90;
         for (let i = 0; i < turns; i++) {
           const nx = -cy;
           const ny = cx;
@@ -684,7 +682,6 @@
         };
       }
 
-      // Compute photo draw box inside frame
       function getPhotoDrawRect(frame) {
         if (!state.img) return null;
         const imgAspect = state.imgWidth / state.imgHeight;
@@ -718,42 +715,129 @@
         };
       }
 
-      // Analyze image high-contrast/saturation center as fallback focal point
-      function computeAutoFocalPoint(img) {
+      // Analyze image visual salience (edge contrast + saturation + gentle center weight)
+      function analyzePhotoSalience(img) {
         try {
+          const w = 72;
+          const h = 72;
           const sampleCanvas = document.createElement('canvas');
           const sCtx = sampleCanvas.getContext('2d');
-          sampleCanvas.width = 64;
-          sampleCanvas.height = 64;
-          sCtx.drawImage(img, 0, 0, 64, 64);
-          const data = sCtx.getImageData(0, 0, 64, 64).data;
+          sampleCanvas.width = w;
+          sampleCanvas.height = h;
+          sCtx.drawImage(img, 0, 0, w, h);
+          const data = sCtx.getImageData(0, 0, w, h).data;
+
+          const lumaGrid = new Float32Array(w * h);
+          for (let i = 0; i < w * h; i++) {
+            const idx = i * 4;
+            lumaGrid[i] = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+          }
+
           let bestScore = -1;
           let bestX = 0.5;
           let bestY = 0.45;
-          for (let y = 1; y < 63; y++) {
-            for (let x = 1; x < 63; x++) {
-              const idx = (y * 64 + x) * 4;
+          let totalWeight = 0;
+          let weightedX = 0;
+          let weightedY = 0;
+
+          for (let y = 1; y < h - 1; y++) {
+            for (let x = 1; x < w - 1; x++) {
+              const i = y * w + x;
+              const idx = i * 4;
               const r = data[idx], g = data[idx + 1], b = data[idx + 2];
-              const maxC = Math.max(r, g, b);
-              const minC = Math.min(r, g, b);
-              const sat = maxC - minC;
-              const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-              // Slight center bias + contrast/saturation weight
-              const dx = (x / 64) - 0.5;
-              const dy = (y / 64) - 0.5;
-              const centerBias = 1 - Math.sqrt(dx * dx + dy * dy);
-              const score = sat * 1.4 + Math.abs(luma - 128) * 0.6 + centerBias * 45;
+              const sat = Math.max(r, g, b) - Math.min(r, g, b);
+
+              // Local gradient contrast
+              const gx = Math.abs(lumaGrid[i + 1] - lumaGrid[i - 1]);
+              const gy = Math.abs(lumaGrid[i + w] - lumaGrid[i - w]);
+              const edge = gx + gy;
+
+              const nx = x / w;
+              const ny = y / h;
+              const dx = nx - 0.5;
+              const dy = ny - 0.5;
+              const centerBias = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy) * 1.35);
+
+              const score = edge * 1.35 + sat * 0.9 + centerBias * 38;
               if (score > bestScore) {
                 bestScore = score;
-                bestX = x / 64;
-                bestY = y / 64;
+                bestX = nx;
+                bestY = ny;
+              }
+              if (score > 45) {
+                weightedX += nx * score;
+                weightedY += ny * score;
+                totalWeight += score;
               }
             }
           }
-          return { x: bestX, y: bestY };
+
+          const focalX = totalWeight > 0 ? (bestX * 0.65 + (weightedX / totalWeight) * 0.35) : bestX;
+          const focalY = totalWeight > 0 ? (bestY * 0.65 + (weightedY / totalWeight) * 0.35) : bestY;
+
+          return {
+            x: Math.max(0.15, Math.min(0.85, focalX)),
+            y: Math.max(0.15, Math.min(0.85, focalY))
+          };
         } catch (e) {
           return { x: 0.5, y: 0.45 };
         }
+      }
+
+      // Prior-to-sketch default layout suggestion based on uploaded photo
+      function applySuggestedDefaultLayout() {
+        if (!state.img) {
+          photoInput.click();
+          return;
+        }
+        state.gridMode = 'full';
+        tileBar.classList.remove('visible');
+        rebuildTileButtons();
+
+        const salience = analyzePhotoSalience(state.img);
+        state.suggestedFocalPoint = { ...salience };
+        state.subjectTarget = { ...salience };
+
+        // Orient spiral sweep to complement where the focal anchor sits
+        state.spiralRot = 0;
+        state.spiralFlipH = salience.x < 0.5;
+        state.spiralFlipV = salience.y > 0.5;
+
+        const frame = getCompositionFrame();
+        const eye = getSpiralEyeInFrame(frame);
+
+        // Suggest a balanced scale (1.12x gives breathing room to shift without exposing edges)
+        const suggestedScale = 1.12;
+        state.scale = suggestedScale;
+
+        const imgAspect = state.imgWidth / state.imgHeight;
+        const frameAspect = frame.w / frame.h;
+        let baseW, baseH;
+        if (imgAspect > frameAspect) {
+          baseH = frame.h;
+          baseW = baseH * imgAspect;
+        } else {
+          baseW = frame.w;
+          baseH = baseW / imgAspect;
+        }
+
+        const w = baseW * state.scale;
+        const h = baseH * state.scale;
+
+        // Place suggested subject near the Golden Eye while keeping photo comfortably inside frame
+        const targetOffsetX = (state.subjectTarget.x - 0.5) * w;
+        const targetOffsetY = (state.subjectTarget.y - 0.5) * h;
+        let desiredPanX = (eye.x - targetOffsetX) - (frame.x + frame.w / 2);
+        let desiredPanY = (eye.y - targetOffsetY) - (frame.y + frame.h / 2);
+
+        const maxPanX = Math.max(0, (w - frame.w) / 2);
+        const maxPanY = Math.max(0, (h - frame.h) / 2);
+        state.panX = Math.max(-maxPanX, Math.min(maxPanX, desiredPanX));
+        state.panY = Math.max(-maxPanY, Math.min(maxPanY, desiredPanY));
+
+        state.hasSuggestedLayout = true;
+        layoutHint.innerHTML = '<strong>Suggested Default Applied:</strong> Focal anchor &amp; spiral aligned to photo. Drag, zoom, or tap <strong>⌖ Target</strong> to override.';
+        render();
       }
 
       function drawFibonacciSpiral(frame, eye) {
@@ -762,7 +846,6 @@
         ctx.rect(frame.x, frame.y, frame.w, frame.h);
         ctx.clip();
 
-        // Subtle rule-of-thirds / golden grid lines
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -776,7 +859,6 @@
         ctx.lineTo(frame.x + frame.w, frame.y + frame.h * 0.618);
         ctx.stroke();
 
-        // Logarithmic / Fibonacci spiral anchored at eye
         const phi = 0.61803398875;
         const maxRadius = Math.max(frame.w, frame.h) * 0.92;
         const startAngle = (state.spiralRot * Math.PI) / 180;
@@ -804,7 +886,6 @@
         ctx.stroke();
         ctx.shadowBlur = 0;
 
-        // Draw Golden Eye target ring
         ctx.beginPath();
         ctx.arc(eye.x, eye.y, state.isLockedOnEye ? 14 : 9, 0, Math.PI * 2);
         ctx.strokeStyle = state.isLockedOnEye ? '#34d399' : '#f59e0b';
@@ -826,23 +907,19 @@
         ctx.lineWidth = 3;
         ctx.lineCap = 'square';
 
-        // Top-left
         ctx.beginPath();
         ctx.moveTo(x, y + len);
         ctx.lineTo(x, y);
         ctx.lineTo(x + len, y);
 
-        // Top-right
         ctx.moveTo(x + w - len, y);
         ctx.lineTo(x + w, y);
         ctx.lineTo(x + w, y + len);
 
-        // Bottom-left
         ctx.moveTo(x, y + h - len);
         ctx.lineTo(x, y + h);
         ctx.lineTo(x + len, y + h);
 
-        // Bottom-right
         ctx.moveTo(x + w - len, y + h);
         ctx.lineTo(x + w, y + h);
         ctx.lineTo(x + w, y + h - len);
@@ -854,25 +931,29 @@
         if (!state.img) {
           state.isLockedOnEye = false;
           alignmentPill.classList.remove('locked');
-          alignmentText.textContent = 'Load Photo to Align';
+          alignmentText.textContent = 'Load Photo for Suggested Layout';
           return;
         }
         const subj = getSubjectScreenPos(frame);
         if (!subj) return;
         const dist = Math.hypot(subj.x - eye.x, subj.y - eye.y);
-        const threshold = Math.min(frame.w, frame.h) * 0.085;
+        const threshold = Math.min(frame.w, frame.h) * 0.11;
         const wasLocked = state.isLockedOnEye;
         state.isLockedOnEye = dist <= threshold;
 
         if (state.isLockedOnEye) {
           alignmentPill.classList.add('locked');
-          alignmentText.textContent = '★ Subject Locked on Golden Eye';
+          alignmentText.textContent = state.hasSuggestedLayout
+            ? '★ Suggested Focal Aligned'
+            : '★ Subject Locked on Golden Eye';
           if (!wasLocked && navigator.vibrate) {
             navigator.vibrate(25);
           }
         } else {
           alignmentPill.classList.remove('locked');
-          alignmentText.textContent = state.targetMode ? 'Tap Subject on Photo' : 'Drag Photo or Auto-Balance';
+          alignmentText.textContent = state.targetMode
+            ? 'Tap Subject to Override Focal Pin'
+            : 'Drag / Zoom to Override Layout';
         }
       }
 
@@ -883,7 +964,6 @@
         const baseFrame = getCompositionFrame();
         let activeFrame = { ...baseFrame };
 
-        // Handle Large Canvas Quadrant / Tile zoom
         if (state.gridMode !== 'full') {
           const cols = state.gridMode === '2x2' ? 2 : 3;
           const rows = cols;
@@ -892,7 +972,6 @@
           const col = idx % cols;
           const row = Math.floor(idx / cols);
 
-          // 10% overlap factor
           const overlap = 0.1;
           const cellW = baseFrame.w / cols;
           const cellH = baseFrame.h / rows;
@@ -907,7 +986,6 @@
           const tw = tileRight - tileLeft;
           const th = tileBottom - tileTop;
 
-          // Scale tile up to fill stage cleanly
           const pad = 18;
           const scaleToStage = Math.min((rect.width - pad * 2) / tw, (rect.height - pad * 2) / th);
           const drawW = tw * scaleToStage;
@@ -917,13 +995,11 @@
 
           activeFrame = { x: drawX, y: drawY, w: drawW, h: drawH };
 
-          // Dim outside active tile
           ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
           ctx.fillRect(0, 0, rect.width, rect.height);
 
           if (state.img && !state.blinkHidden && state.opacity > 0) {
             const pRect = getPhotoDrawRect(baseFrame);
-            // Map photo coordinates into activeFrame
             const relX = (pRect.x - tileLeft) / tw;
             const relY = (pRect.y - tileTop) / th;
             const relW = pRect.w / tw;
@@ -944,13 +1020,11 @@
             ctx.restore();
           }
 
-          // Tile frame border & registration marks
           ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
           ctx.lineWidth = 2;
           ctx.strokeRect(drawX, drawY, drawW, drawH);
           drawRegistrationMarks(drawX, drawY, drawW, drawH);
 
-          // Mini overview map in top-right of tile
           const mapW = 54;
           const mapH = (baseFrame.h / baseFrame.w) * mapW;
           const mx = drawX + drawW - mapW - 8;
@@ -973,7 +1047,6 @@
 
           tileProgressLabel.textContent = `Tile ${idx + 1} / ${total}`;
         } else {
-          // Full Composition View
           ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
           ctx.fillRect(0, 0, rect.width, rect.height);
 
@@ -988,7 +1061,6 @@
             ctx.restore();
           }
 
-          // Medium frame outline
           ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
           ctx.lineWidth = 1.5;
           ctx.strokeRect(baseFrame.x, baseFrame.y, baseFrame.w, baseFrame.h);
@@ -1001,7 +1073,6 @@
           drawFibonacciSpiral(activeFrame, eye);
         }
 
-        // Draw Subject Pin Reticle if photo is loaded
         if (state.img && state.gridMode === 'full') {
           const subj = getSubjectScreenPos(baseFrame);
           if (subj) {
@@ -1019,49 +1090,12 @@
 
             ctx.fillStyle = state.targetMode ? '#38bdf8' : '#f59e0b';
             ctx.font = 'bold 10px sans-serif';
-            ctx.fillText(state.targetMode ? 'PIN TARGET' : 'SUBJECT', subj.x + 12, subj.y - 8);
+            ctx.fillText(state.targetMode ? 'PIN TARGET' : 'FOCAL', subj.x + 12, subj.y - 8);
             ctx.restore();
           }
         }
 
         framePill.textContent = `${state.ratioLabel.split(' ')[0]} · ${state.orientation === 'portrait' ? 'Portrait' : 'Landscape'}`;
-      }
-
-      function autoBalancePhoto() {
-        if (!state.img) {
-          photoInput.click();
-          return;
-        }
-        state.gridMode = 'full';
-        tileBar.classList.remove('visible');
-        const frame = getCompositionFrame();
-        const eye = getSpiralEyeInFrame(frame);
-
-        // Compute base size at scale = 1
-        const imgAspect = state.imgWidth / state.imgHeight;
-        const frameAspect = frame.w / frame.h;
-        let baseW, baseH;
-        if (imgAspect > frameAspect) {
-          baseH = frame.h;
-          baseW = baseH * imgAspect;
-        } else {
-          baseW = frame.w;
-          baseH = baseW / imgAspect;
-        }
-
-        state.scale = Math.max(1, state.scale);
-        const w = baseW * state.scale;
-        const h = baseH * state.scale;
-
-        // Position photo so subjectTarget lands directly on spiral eye
-        const targetOffsetX = (state.subjectTarget.x - 0.5) * w;
-        const targetOffsetY = (state.subjectTarget.y - 0.5) * h;
-        const desiredCenterX = eye.x - targetOffsetX;
-        const desiredCenterY = eye.y - targetOffsetY;
-
-        state.panX = desiredCenterX - (frame.x + frame.w / 2);
-        state.panY = desiredCenterY - (frame.y + frame.h / 2);
-        render();
       }
 
       // Pointer Pan / Zoom / Subject Pin on Stage
@@ -1087,6 +1121,8 @@
             const nx = Math.max(0.05, Math.min(0.95, (px - pRect.x) / pRect.w));
             const ny = Math.max(0.05, Math.min(0.95, (py - pRect.y) / pRect.h));
             state.subjectTarget = { x: nx, y: ny };
+            state.hasSuggestedLayout = false;
+            layoutHint.innerHTML = '<strong>Custom Focal Pin Set:</strong> Move or zoom photo to align your chosen subject with the Golden Eye.';
             render();
             return;
           }
@@ -1113,6 +1149,7 @@
           if (pRect && pRect.w > 0 && pRect.h > 0) {
             state.subjectTarget.x = Math.max(0.05, Math.min(0.95, (px - pRect.x) / pRect.w));
             state.subjectTarget.y = Math.max(0.05, Math.min(0.95, (py - pRect.y) / pRect.h));
+            state.hasSuggestedLayout = false;
             render();
           }
           return;
@@ -1155,7 +1192,6 @@
         render();
       }, { passive: false });
 
-      // Opacity Slider
       opacitySlider.addEventListener('input', (e) => {
         const pct = Number(e.target.value);
         state.opacity = pct / 100;
@@ -1165,7 +1201,6 @@
         render();
       });
 
-      // Photo File Upload
       photoInput.addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
@@ -1176,14 +1211,9 @@
             state.img = img;
             state.imgWidth = img.naturalWidth || img.width;
             state.imgHeight = img.naturalHeight || img.height;
-            state.panX = 0;
-            state.panY = 0;
-            state.scale = 1;
-            const autoPt = computeAutoFocalPoint(img);
-            state.autoFocalPoint = autoPt;
-            state.subjectTarget = { ...autoPt };
             emptyPrompt.classList.add('hidden');
-            render();
+            // Automatically apply default layout suggestion prior to sketching
+            applySuggestedDefaultLayout();
           };
           img.src = ev.target.result;
         };
@@ -1191,7 +1221,6 @@
         photoInput.value = '';
       });
 
-      // Camera Controls
       async function startCamera() {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
           cameraStatus.textContent = 'Camera API unavailable here; using textured paper surface.';
@@ -1292,7 +1321,6 @@
         render();
       }
 
-      // Event Delegation for All Buttons
       document.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-action]');
         if (!btn) return;
@@ -1362,14 +1390,15 @@
             break;
           }
 
-          case 'auto-balance':
-            autoBalancePhoto();
+          case 're-suggest':
+            applySuggestedDefaultLayout();
             break;
 
           case 'reset-transform':
             state.panX = 0;
             state.panY = 0;
             state.scale = 1;
+            state.hasSuggestedLayout = false;
             render();
             break;
 
