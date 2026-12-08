@@ -34,11 +34,23 @@
       margin: 0;
       padding: 0;
       width: 100%;
-      height: 100%;
+      height: 100vh;
+      height: 100dvh;
       overflow: hidden;
       background: var(--bg-studio);
       color: var(--text-primary);
       font-family: var(--font-sans);
+    }
+
+    /* Accessible visually-hidden file input (reliable on iOS Safari & Android Chrome) */
+    .sr-only-input {
+      position: fixed;
+      top: -100px;
+      left: -100px;
+      width: 1px;
+      height: 1px;
+      opacity: 0.01;
+      pointer-events: none;
     }
 
     /* Fullscreen Interactive Stage */
@@ -47,6 +59,7 @@
       inset: 0;
       width: 100vw;
       height: 100vh;
+      height: 100dvh;
       overflow: hidden;
       touch-action: none;
       background: #0a0a0c;
@@ -140,6 +153,79 @@
       box-shadow: 0 0 0 9999px rgba(8, 8, 10, 0.78);
       border: 1.5px solid rgba(255, 255, 255, 0.36);
       transition: width 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+                  height 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
+                  border-color 0.25s ease,
+                  box-shadow 0.25s ease;
+    }
+
+    #crop-frame.golden-locked {
+      border-color: var(--gold);
+    }
+
+    #composition-svg,
+    #crosshairs-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    #crosshairs-layer {
+      display: none;
+    }
+
+    #crosshairs-layer.active {
+      display: block;
+    }
+
+    #quadrant-grid-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      pointer-events: none;
+    }
+
+    #quadrant-grid-overlay.active {
+      display: grid;
+    }
+
+    .quad-cell {
+      border: 1px dashed rgba(255, 255, 255, 0.25);
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-start;
+      padding: 6px;
+    }
+
+    .quad-cell.selected {
+      border: 1.5px solid rgba(245, 158, 11, 0.75);
+      background: rgba(245, 158, 11, 0.06);
+    }
+
+    .quad-label {
+      font-size: 10px;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.75);
+      background: rgba(0, 0, 0, 0.55);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    /* Bold Corner Registration Crosshairs inside Active Tile */
+    #tile-reg-marks {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      display: none;
+    }
+
+    #tile-reg-marks.active {
+      display: block;
+    }
+
     /* Focal Centroid Indicator Dot / Reticle */
     #focal-dot {
       position: absolute;
@@ -239,99 +325,26 @@
     /* Top HUD Bar */
     #top-hud {
       position: fixed;
-      top: max(12px, env(safe-area-inset-top));
-      left: 12px;
-      right: 12px;
+      top: max(10px, env(safe-area-inset-top));
+      left: max(10px, env(safe-area-inset-left));
+      right: max(10px, env(safe-area-inset-right));
       z-index: 20;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
       pointer-events: none;
+      flex-wrap: wrap;
     }
 
     .hud-group {
       display: flex;
       align-items: center;
-      gap: 8px;
-      pointer-events: auto;
-    }
-
-    .glass-pill {
-      background: var(--panel-bg);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid var(--panel-border);
-      border-radius: 999px;
-      padding: 6px 12px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--text-primary);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-    }
-
-    .brand-mark {
-      font-weight: 700;
-      letter-spacing: 0.03em;
-      display: flex;
-      align-items: center;
       gap: 6px;
+      pointer-events: auto;
+      flex-wrap: wrap;
     }
-
-    .brand-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--gold);
-      box-shadow: 0 0 8px var(--gold);
-    }
-
-    /* Composition Balance Meter Pill */
-    #balance-pill {
-      transition: all 0.25s ease;
-    }
-
-    #balance-pill.locked {
-      border-color: var(--gold);
-      background: rgba(38, 27, 8, 0.88);
-      box-shadow: 0 0 20px var(--gold-glow);
-    }
-
-    .meter-bar-wrap {
-      width: 44px;
-      height: 5px;
-      background: rgba(255, 255, 255, 0.14);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-
-    #meter-bar-fill {
-      height: 100%;
-      width: 20%;
-      background: var(--text-muted);
-      border-radius: 999px;
-      transition: width 0.15s ease, background 0.2s ease;
-    }
-
-    #balance-pill.locked #meter-bar-fill {
-      background: var(--gold);
-    }
-
-    #balance-label {
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      white-space: nowrap;
-    }
-
-    #balance-pill.locked #balance-label {
-      color: var(--gold);
-    }
-
-    /* Quick Action Buttons */
+    /* Quick Action Buttons (Min 44px touch targets on mobile) */
     .icon-btn {
       background: var(--panel-bg);
       backdrop-filter: blur(16px);
@@ -339,21 +352,30 @@
       border: 1px solid var(--panel-border);
       color: var(--text-primary);
       border-radius: 999px;
-      height: 36px;
-      padding: 0 12px;
+      min-height: 44px;
+      padding: 0 14px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 600;
       cursor: pointer;
       transition: all 0.15s ease;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      white-space: nowrap;
     }
 
     .icon-btn:active {
       transform: scale(0.95);
+    }
+
+    .icon-btn.upload-primary {
+      background: var(--gold);
+      color: #111;
+      border-color: #fbbf24;
+      font-weight: 700;
+      box-shadow: 0 6px 22px var(--gold-glow);
     }
 
     .icon-btn.active {
@@ -368,24 +390,151 @@
       color: #fca5a5;
     }
 
+    /* Dismissible Quick-Start Upload Card */
+    #welcome-upload-card {
+      position: fixed;
+      top: calc(max(10px, env(safe-area-inset-top)) + 56px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 22;
+      width: calc(100% - 28px);
+      max-width: 400px;
+      background: rgba(18, 18, 22, 0.92);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      border-radius: var(--radius-lg);
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
+    }
+
+    #welcome-upload-card.hidden {
+      display: none;
+    }
+
+    .welcome-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .welcome-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .welcome-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.3;
+    }
+
+    .welcome-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .welcome-choose-btn {
+      background: var(--gold);
+      color: #111;
+      border: none;
+      border-radius: 999px;
+      min-height: 44px;
+      padding: 0 14px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+    }
+
+    .welcome-dismiss-btn {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-muted);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 50%;
+      width: 36px;
+      height: 36px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Glass Pill in Top HUD */
+    .glass-pill {
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--panel-border);
+      border-radius: 999px;
+      min-height: 40px;
+      padding: 0 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .glass-pill.locked {
+      border-color: var(--gold);
+      box-shadow: 0 0 18px var(--gold-glow);
+      color: var(--gold);
+    }
+
+    .meter-bar-wrap {
+      width: 44px;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    #meter-bar-fill {
+      width: 50%;
+      height: 100%;
+      background: var(--gold);
+      border-radius: 999px;
+      transition: width 0.15s ease;
+    }
+
     /* Floating Quadrant Banner when zoomed into a tile */
     #tile-banner {
       position: fixed;
-      top: calc(max(12px, env(safe-area-inset-top)) + 46px);
+      top: calc(max(12px, env(safe-area-inset-top)) + 54px);
       left: 50%;
       transform: translateX(-50%);
-      z-index: 19;
+      z-index: 23;
       display: none;
       align-items: center;
-      gap: 8px;
-      background: rgba(24, 20, 12, 0.9);
+      gap: 6px;
+      background: rgba(18, 16, 12, 0.94);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
       border: 1px solid var(--gold);
       border-radius: 999px;
-      padding: 5px 12px;
+      padding: 5px 10px;
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 700;
       color: var(--gold);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      white-space: nowrap;
     }
 
     #tile-banner.visible {
@@ -393,31 +542,40 @@
     }
 
     #tile-banner button {
-      background: rgba(255, 255, 255, 0.12);
-      border: none;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.16);
       color: #fff;
       border-radius: 999px;
-      padding: 2px 8px;
-      font-size: 10px;
+      min-height: 28px;
+      padding: 0 9px;
+      font-size: 11px;
       font-weight: 600;
       cursor: pointer;
+    }
+
+    #tile-banner button:active {
+      background: var(--gold);
+      color: #111;
     }
 
     /* Bottom Collapsible Studio Drawer */
     #bottom-drawer {
       position: fixed;
-      bottom: max(12px, env(safe-area-inset-bottom));
+      bottom: max(10px, env(safe-area-inset-bottom));
       left: 50%;
       transform: translateX(-50%);
-      width: calc(100% - 24px);
-      max-width: 540px;
+      width: calc(100% - 20px);
+      max-width: 560px;
+      max-height: calc(100dvh - 120px);
       z-index: 25;
       background: var(--panel-bg);
       backdrop-filter: blur(20px);
       -webkit-backdrop-filter: blur(20px);
       border: 1px solid var(--panel-border);
       border-radius: var(--radius-lg);
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
       overflow: hidden;
       transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
     }
@@ -426,14 +584,34 @@
       display: none;
     }
 
+    /* Always-Visible Quick Trace Bar (Opacity + Blink) */
+    .quick-trace-strip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      background: rgba(0, 0, 0, 0.28);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    #bottom-drawer.collapsed .quick-trace-strip {
+      border-bottom: none;
+    }
+
     /* Drawer Header & Tabs */
     .drawer-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 8px 10px;
+      padding: 6px 8px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.08);
       gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .drawer-header::-webkit-scrollbar {
+      display: none;
     }
 
     #bottom-drawer.collapsed .drawer-header {
@@ -447,6 +625,7 @@
       background: rgba(0, 0, 0, 0.35);
       padding: 3px;
       border-radius: 999px;
+      flex-shrink: 0;
     }
 
     .tab-btn {
@@ -455,14 +634,16 @@
       color: var(--text-muted);
       font-size: 12px;
       font-weight: 600;
-      padding: 6px 12px;
+      min-height: 36px;
+      padding: 0 11px;
       border-radius: 999px;
       cursor: pointer;
       transition: all 0.15s ease;
+      white-space: nowrap;
     }
 
     .tab-btn.active {
-      background: rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.16);
       color: var(--text-primary);
     }
 
@@ -470,20 +651,23 @@
       display: flex;
       align-items: center;
       gap: 6px;
+      flex-shrink: 0;
     }
 
     .mini-btn {
       background: var(--accent-soft);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.12);
       color: var(--text-primary);
       border-radius: 999px;
-      padding: 6px 10px;
-      font-size: 11px;
+      min-height: 36px;
+      padding: 0 11px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 5px;
+      white-space: nowrap;
     }
 
     .mini-btn:active {
@@ -498,13 +682,16 @@
 
     /* Drawer Content Panels */
     .drawer-body {
-      padding: 12px 14px 14px;
+      padding: 10px 12px 12px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      max-height: 34dvh;
     }
 
     .tab-pane {
       display: none;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
     }
 
     .tab-pane.active {
@@ -565,8 +752,7 @@
       text-align: right;
       color: var(--text-primary);
     }
-
-    /* Chip Selectors */
+    /* Chip Selectors (Min 44px touch targets) */
     .chip-row {
       display: flex;
       flex-wrap: wrap;
@@ -576,10 +762,11 @@
 
     .chip {
       background: var(--accent-soft);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.12);
       color: var(--text-primary);
       border-radius: var(--radius-sm);
-      padding: 7px 10px;
+      min-height: 44px;
+      padding: 0 12px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
@@ -737,6 +924,31 @@
         <!-- Quadrant Division Overlay -->
         <div id="quadrant-grid-overlay"></div>
 
+        <!-- Bold Tile Corner Crosshairs & Coordinate Badge (Auto-active in 2x2 / 3x3) -->
+        <svg id="tile-reg-marks" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+          <g stroke="#f59e0b" stroke-width="3" fill="none">
+            <!-- Top-Left L + Cross -->
+            <path d="M 16 70 L 16 16 L 70 16" />
+            <line x1="8" y1="36" x2="24" y2="36" />
+            <line x1="36" y1="8" x2="36" y2="24" />
+            <!-- Top-Right L + Cross -->
+            <path d="M 930 16 L 984 16 L 984 70" />
+            <line x1="976" y1="36" x2="992" y2="36" />
+            <line x1="964" y1="8" x2="964" y2="24" />
+            <!-- Bottom-Left L + Cross -->
+            <path d="M 16 930 L 16 984 L 70 984" />
+            <line x1="8" y1="964" x2="24" y2="964" />
+            <line x1="36" y1="976" x2="36" y2="992" />
+            <!-- Bottom-Right L + Cross -->
+            <path d="M 930 984 L 984 984 L 984 930" />
+            <line x1="976" y1="964" x2="992" y2="964" />
+            <line x1="964" y1="976" x2="964" y2="992" />
+            <!-- Center Alignment Cross -->
+            <line x1="470" y1="500" x2="530" y2="500" stroke-width="2" />
+            <line x1="500" y1="470" x2="500" y2="530" stroke-width="2" />
+          </g>
+        </svg>
+
         <!-- Registration Crosshairs Overlay -->
         <svg id="crosshairs-layer" viewBox="0 0 1000 1000" preserveAspectRatio="none">
           <!-- Corner & Center Registration Marks -->
@@ -769,28 +981,36 @@
   <!-- Top Studio HUD -->
   <div id="top-hud">
     <div class="hud-group">
+      <!-- Quick Portrait / Landscape Frame Orientation Toggle -->
+      <button type="button" class="icon-btn" id="hud-orient-btn" title="Switch Frame Orientation (Portrait / Landscape)">
+        <span>▯ Portrait</span>
+      </button>
+
       <!-- Set Subject Target Reticle Toggle -->
-      <button class="icon-btn" id="hud-target-btn" title="Tap image to set custom subject focal point">
+      <button type="button" class="icon-btn" id="hud-target-btn" title="Tap image to set custom subject focal point">
         <span>⌖ Target</span>
       </button>
+    </div>
+  </div>
 
-      <!-- Quick Photo Upload -->
-      <label class="icon-btn" for="photo-input" title="Load Reference Photo">
-        <span>+ Photo</span>
-      </label>
-      <input type="file" id="photo-input" accept="image/*" hidden />
-
-      <!-- Quick Blink / Peek Button -->
-      <button class="icon-btn" id="peek-btn" title="Hold or tap to peek at paper">
-        <span id="peek-text">Peek</span>
-      </button>
+  <!-- Dismissible Initial Photo Upload Prompt -->
+  <div id="welcome-upload-card">
+    <div class="welcome-copy">
+      <div class="welcome-title">Start with Your Reference</div>
+      <div class="welcome-sub">Showing sample study. Load a photo from your device to begin.</div>
+    </div>
+    <div class="welcome-actions">
+      <button type="button" class="welcome-choose-btn" id="welcome-upload-btn">Choose Photo</button>
+      <button type="button" class="welcome-dismiss-btn" id="welcome-dismiss-btn" title="Dismiss">✕</button>
     </div>
   </div>
 
   <!-- Active Quadrant Banner -->
   <div id="tile-banner">
-    <span id="tile-banner-text">Tile 1 / 4 (Top-Left)</span>
-    <button id="exit-tile-btn">Full View</button>
+    <button type="button" id="prev-tile-btn" title="Previous Tile">◀ Prev</button>
+    <span id="tile-banner-text">Tile 1 of 4 • Top-Left</span>
+    <button type="button" id="next-tile-btn" title="Next Tile">Next ▶</button>
+    <button type="button" id="exit-tile-btn">Full</button>
   </div>
 
   <!-- Active Set Subject Target Mode Banner -->
@@ -804,32 +1024,36 @@
 
   <!-- Bottom Collapsible Control Drawer -->
   <div id="bottom-drawer">
+    <!-- Always-Accessible Opacity & Blink Strip -->
+    <div class="quick-trace-strip">
+      <span class="control-label">Opacity</span>
+      <div class="slider-wrap">
+        <input type="range" id="opacity-slider" min="0" max="100" value="55" />
+        <span class="value-readout" id="opacity-val">55%</span>
+      </div>
+      <button type="button" class="mini-btn" id="peek-btn" title="Hold or tap to blink reference">
+        <span id="peek-text">👁 Blink</span>
+      </button>
+    </div>
+
     <div class="drawer-header">
       <div class="tab-group">
-        <button class="tab-btn active" data-tab="overlay">Overlay</button>
-        <button class="tab-btn" data-tab="compose">Compose</button>
-        <button class="tab-btn" data-tab="canvas">Large Canvas</button>
-        <button class="tab-btn" data-tab="camera">Camera</button>
+        <button type="button" class="tab-btn active" data-tab="overlay">Trace</button>
+        <button type="button" class="tab-btn" data-tab="compose">Compose</button>
+        <button type="button" class="tab-btn" data-tab="canvas">Large Canvas</button>
+        <button type="button" class="tab-btn" data-tab="camera">Camera</button>
       </div>
       <div class="header-actions">
-        <button class="mini-btn" id="lock-btn" title="Lock image transform while sketching">
-          <span id="lock-icon">🔓</span> <span id="lock-label">Unlocked</span>
+        <button type="button" class="mini-btn" id="lock-btn" title="Lock image transform while sketching">
+          <span id="lock-icon">🔓</span> <span id="lock-label">Lock</span>
         </button>
-        <button class="mini-btn" id="collapse-btn" title="Minimize toolbar">▾</button>
+        <button type="button" class="mini-btn" id="collapse-btn" title="Minimize toolbar">▾</button>
       </div>
     </div>
 
     <div class="drawer-body">
-      <!-- TAB 1: OVERLAY -->
+      <!-- TAB 1: TRACE -->
       <div class="tab-pane active" id="pane-overlay">
-        <div class="control-row">
-          <span class="control-label">Opacity</span>
-          <div class="slider-wrap">
-            <input type="range" id="opacity-slider" min="0" max="100" value="55" />
-            <span class="value-readout" id="opacity-val">55%</span>
-          </div>
-        </div>
-
         <div class="control-row">
           <span class="control-label">Zoom</span>
           <div class="slider-wrap">
@@ -839,10 +1063,12 @@
         </div>
 
         <div class="chip-row">
-          <button class="chip" id="fit-btn">Fit to Frame</button>
-          <button class="chip gold-outline" id="auto-balance-btn">✦ Auto-Balance</button>
-          <button class="chip" id="grayscale-btn">Monochrome</button>
-          <button class="chip" id="invert-btn">Invert Values</button>
+          <button type="button" class="chip" id="img-flip-h-btn">Flip H ↔</button>
+          <button type="button" class="chip" id="img-flip-v-btn">Flip V ↕</button>
+          <button type="button" class="chip" id="img-rot-btn">Rotate 90° ↻</button>
+          <button type="button" class="chip" id="fit-btn">Fit Frame</button>
+          <button type="button" class="chip" id="grayscale-btn">High Contrast B&amp;W</button>
+          <button type="button" class="chip" id="invert-btn">Invert Values</button>
         </div>
       </div>
 
@@ -851,36 +1077,39 @@
         <div class="control-row">
           <span class="control-label">Canvas Ratio</span>
           <div class="chip-row" id="ratio-chips">
-            <button class="chip active" data-ratio="4:5">4:5 <small>(8×10)</small></button>
-            <button class="chip" data-ratio="3:4">3:4 <small>(9×12)</small></button>
-            <button class="chip" data-ratio="2:3">2:3 <small>(12×18)</small></button>
-            <button class="chip" data-ratio="1:1">1:1</button>
-            <button class="chip" data-ratio="full">Full</button>
+            <button type="button" class="chip" data-ratio="full">Free</button>
+            <button type="button" class="chip active" data-ratio="4:5">4:5 <small>(8×10)</small></button>
+            <button type="button" class="chip" data-ratio="3:4">3:4 <small>(9×12)</small></button>
+            <button type="button" class="chip" data-ratio="2:3">2:3 <small>(12×18)</small></button>
+            <button type="button" class="chip" data-ratio="9:16">9:16</button>
+            <button type="button" class="chip" data-ratio="1:1">1:1</button>
           </div>
         </div>
 
         <div class="control-row">
           <span class="control-label">Orientation</span>
           <div class="chip-row">
-            <button class="chip active" id="orient-btn">Portrait ▯</button>
-            <button class="chip" id="guide-mode-btn">Guide: Fibonacci</button>
+            <button type="button" class="chip active" id="orient-portrait-btn">▯ Portrait</button>
+            <button type="button" class="chip" id="orient-landscape-btn">▭ Landscape</button>
           </div>
         </div>
 
         <div class="control-row">
-          <span class="control-label">Spiral Flow</span>
+          <span class="control-label">Spiral &amp; Guide</span>
           <div class="chip-row">
-            <button class="chip" id="flip-h-btn">Flip H ↔</button>
-            <button class="chip" id="flip-v-btn">Flip V ↕</button>
-            <button class="chip" id="rotate-spiral-btn">Rotate 90° ↻</button>
+            <button type="button" class="chip" id="guide-mode-btn">Guide: Fibonacci</button>
+            <button type="button" class="chip" id="flip-h-btn">Flip H ↔</button>
+            <button type="button" class="chip" id="flip-v-btn">Flip V ↕</button>
+            <button type="button" class="chip" id="rotate-spiral-btn">Rotate 90° ↻</button>
           </div>
         </div>
 
         <div class="control-row">
-          <span class="control-label">Subject Focus</span>
+          <span class="control-label">Focal Point</span>
           <div class="chip-row">
-            <button class="chip" id="set-target-btn">⌖ Set Subject Target</button>
-            <button class="chip" id="reset-target-btn" style="display:none;">Reset to Auto-Detect</button>
+            <button type="button" class="chip gold-outline" id="auto-balance-btn">✦ Auto-Balance</button>
+            <button type="button" class="chip" id="set-target-btn">⌖ Set Subject Target</button>
+            <button type="button" class="chip" id="reset-target-btn" style="display:none;">Reset Auto</button>
           </div>
         </div>
       </div>
@@ -894,10 +1123,30 @@
               Split large canvases into sections so you can mount your phone closer and sketch section-by-section.
             </span>
             <div class="chip-row" style="margin-top:2px;">
-              <button class="chip active" data-grid="1">1×1 Full</button>
-              <button class="chip" data-grid="2">2×2 (4)</button>
-              <button class="chip" data-grid="3">3×3 (9)</button>
+              <button type="button" class="chip active" data-grid="1">Full (1×1)</button>
+              <button type="button" class="chip" data-grid="2">2×2 (4 Tiles)</button>
+              <button type="button" class="chip" data-grid="3">3×3 (9 Tiles)</button>
             </div>
+          </div>
+
+          <div class="tile-matrix grid-1" id="tile-matrix">
+            <button type="button" class="tile-btn active" data-tile="0">Full</button>
+          </div>
+        </div>
+
+        <div class="chip-row">
+          <button type="button" class="chip" id="crosshairs-btn">⌖ Corner Registration Marks</button>
+          <button type="button" class="chip active" id="overlap-btn">10% Tile Overlap: ON</button>
+        </div>
+      </div>
+
+      <!-- TAB 4: CAMERA & SURFACE -->
+      <div class="tab-pane" id="pane-camera">
+        <div class="chip-row">
+          <button type="button" class="chip" id="switch-cam-btn">↻ Switch Camera / Lens</button>
+          <button type="button" class="chip" id="demo-mode-btn">Paper Demo Surface</button>
+          <button type="button" class="chip" id="torch-btn">⚡ Torch / Light</button>
+        </div>
           </div>
 
           <div class="tile-matrix grid-1" id="tile-matrix">
@@ -941,6 +1190,9 @@
         userScale: 1.0,
         panX: 0, // offset in cropFrame-space pixels (at 1x1 full view)
         panY: 0,
+        imgFlipH: false,
+        imgFlipV: false,
+        imgRot: 0, // 0, 90, 180, 270
         opacity: 0.55,
         isPeeking: false,
         isLocked: false,
@@ -991,8 +1243,12 @@
       const cropFrame = document.getElementById('crop-frame');
       const compSvg = document.getElementById('composition-svg');
       const quadGridOverlay = document.getElementById('quadrant-grid-overlay');
+      const tileRegMarks = document.getElementById('tile-reg-marks');
       const crosshairsLayer = document.getElementById('crosshairs-layer');
       const focalDot = document.getElementById('focal-dot');
+      const hudOrientBtn = document.getElementById('hud-orient-btn');
+      const orientPortraitBtn = document.getElementById('orient-portrait-btn');
+      const orientLandscapeBtn = document.getElementById('orient-landscape-btn');
       const hudTargetBtn = document.getElementById('hud-target-btn');
       const setTargetBtn = document.getElementById('set-target-btn');
       const resetTargetBtn = document.getElementById('reset-target-btn');
@@ -1204,8 +1460,8 @@
 
         // Safe padding around the crop frame so controls don't obscure edges
         const isLandscapeScreen = vw > vh && vh < 540;
-        const padTop = 64;
-        const padBottom = isLandscapeScreen ? 24 : 185;
+        const padTop = state.gridSize > 1 ? 94 : 64;
+        const padBottom = isLandscapeScreen ? 24 : 210;
         const padLeft = 20;
         const padRight = isLandscapeScreen ? 360 : 20;
 
@@ -1217,6 +1473,11 @@
           const [rw, rh] = state.ratioKey.split(':').map(Number);
           const baseRatio = rw / rh; // e.g. 4/5 = 0.8 (portrait)
           targetRatio = state.frameOrientation === 'portrait' ? baseRatio : 1 / baseRatio;
+        } else if (state.frameOrientation === 'landscape' && availW < availH) {
+          // Even in Free mode, allow explicit Landscape box on a vertical phone
+          targetRatio = 4 / 3;
+        } else if (state.frameOrientation === 'portrait' && availW > availH) {
+          targetRatio = 3 / 4;
         }
 
         let frameW = availW;
@@ -1242,6 +1503,17 @@
         renderCompositionOverlay();
         renderQuadrantGrid();
         applyImageTransform();
+      }
+
+      function setFrameOrientation(newOrientation) {
+        state.frameOrientation = newOrientation;
+        const isPortrait = newOrientation === 'portrait';
+        orientPortraitBtn.classList.toggle('active', isPortrait);
+        orientLandscapeBtn.classList.toggle('active', !isPortrait);
+        hudOrientBtn.innerHTML = isPortrait ? '<span>▯ Portrait</span>' : '<span>▭ Landscape</span>';
+        hudOrientBtn.classList.toggle('active', !isPortrait);
+        updateCropFrameLayout();
+        showToast(`Frame switched to ${isPortrait ? 'Portrait (Tall)' : 'Landscape (Wide)'}`);
       }
 
       // ==========================================
@@ -1468,16 +1740,21 @@
         const screenX = fL + (fW / 2) + (relX - tileCenterNormX * fW) * tileZoom;
         const screenY = fT + (fH / 2) + (relY - tileCenterNormY * fH) * tileZoom;
 
+        const imgW = state.imgNaturalW * finalScale;
+        const imgH = state.imgNaturalH * finalScale;
+        const sx = state.imgFlipH ? -1 : 1;
+        const sy = state.imgFlipV ? -1 : 1;
+
         refImg.style.width = `${state.imgNaturalW}px`;
         refImg.style.height = `${state.imgNaturalH}px`;
-        refImg.style.transform = `translate3d(${screenX}px, ${screenY}px, 0) scale(${finalScale})`;
+        refImg.style.transform = `translate3d(${screenX + imgW / 2}px, ${screenY + imgH / 2}px, 0) rotate(${state.imgRot}deg) scale(${finalScale * sx}, ${finalScale * sy}) translate(${-state.imgNaturalW / 2}px, ${-state.imgNaturalH / 2}px)`;
         refImg.style.opacity = state.isPeeking ? '0' : String(state.opacity);
 
         state.lastImgTransform = { screenX, screenY, finalScale };
 
         // Apply visual filters
         const filters = [];
-        if (state.grayscale) filters.push('grayscale(100%)');
+        if (state.grayscale) filters.push('grayscale(100%) contrast(145%)');
         if (state.invert) filters.push('invert(100%)');
         refImg.style.filter = filters.join(' ');
 
@@ -1666,6 +1943,7 @@
         const total = size * size;
         for (let i = 0; i < total; i++) {
           const btn = document.createElement('button');
+          btn.type = 'button';
           btn.className = `tile-btn ${i === 0 ? 'active' : ''}`;
           btn.dataset.tile = String(i);
           btn.textContent = size === 1 ? 'Full' : String(i + 1);
@@ -1673,15 +1951,21 @@
           matrix.appendChild(btn);
         }
 
-        renderQuadrantGrid();
+        tileRegMarks.classList.toggle('active', size > 1);
+        updateCropFrameLayout();
         updateTileBanner();
-        applyImageTransform();
+        if (size > 1) {
+          showToast(`Large Canvas ${size}×${size} (${total} tiles) active — zoomed into Tile 1`);
+        } else {
+          showToast('Returned to Full Canvas (1×1)');
+        }
       }
 
       function selectTile(idx) {
-        state.activeTile = idx;
+        const total = state.gridSize * state.gridSize;
+        state.activeTile = ((idx % total) + total) % total;
         document.querySelectorAll('.tile-btn').forEach(btn => {
-          btn.classList.toggle('active', Number(btn.dataset.tile) === idx);
+          btn.classList.toggle('active', Number(btn.dataset.tile) === state.activeTile);
         });
         renderQuadrantGrid();
         updateTileBanner();
@@ -1701,13 +1985,18 @@
         quadGridOverlay.style.gridTemplateRows = `repeat(${N}, 1fr)`;
         quadGridOverlay.innerHTML = '';
 
-        const labels2x2 = ['1 · TL', '2 · TR', '3 · BL', '4 · BR'];
+        const labels2x2 = ['1 · Top-Left', '2 · Top-Right', '3 · Bottom-Left', '4 · Bottom-Right'];
+        const labels3x3 = [
+          '1 · Top-Left', '2 · Top-Center', '3 · Top-Right',
+          '4 · Mid-Left', '5 · Center', '6 · Mid-Right',
+          '7 · Bottom-Left', '8 · Bottom-Center', '9 · Bottom-Right'
+        ];
         for (let i = 0; i < N * N; i++) {
           const cell = document.createElement('div');
           cell.className = `quad-cell ${i === state.activeTile ? 'selected' : ''}`;
           const lbl = document.createElement('span');
           lbl.className = 'quad-label';
-          lbl.textContent = N === 2 ? labels2x2[i] : `T${i + 1}`;
+          lbl.textContent = N === 2 ? labels2x2[i] : labels3x3[i];
           cell.appendChild(lbl);
           quadGridOverlay.appendChild(cell);
         }
@@ -1720,8 +2009,13 @@
         }
         const total = state.gridSize * state.gridSize;
         const names2x2 = ['Top-Left', 'Top-Right', 'Bottom-Left', 'Bottom-Right'];
-        const desc = state.gridSize === 2 ? ` (${names2x2[state.activeTile]})` : '';
-        tileBannerText.textContent = `Canvas Tile ${state.activeTile + 1} / ${total}${desc}`;
+        const names3x3 = [
+          'Top-Left', 'Top-Center', 'Top-Right',
+          'Mid-Left', 'Center', 'Mid-Right',
+          'Bottom-Left', 'Bottom-Center', 'Bottom-Right'
+        ];
+        const desc = state.gridSize === 2 ? names2x2[state.activeTile] : names3x3[state.activeTile];
+        tileBannerText.textContent = `Tile ${state.activeTile + 1} of ${total} • ${desc}`;
         tileBanner.classList.add('visible');
       }
 
@@ -1881,29 +2175,48 @@
       // ==========================================
       // 14. UI EVENT BINDINGS
       // ==========================================
-      // Tabs
+      // Bottom Drawer Tab Switching & Collapse Toggle
+      const bottomDrawer = document.getElementById('bottom-drawer');
+      const collapseBtn = document.getElementById('collapse-btn');
       document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
           document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
           btn.classList.add('active');
-          document.getElementById(`pane-${btn.dataset.tab}`).classList.add('active');
-          document.getElementById('bottom-drawer').classList.remove('collapsed');
+          const targetPane = document.getElementById(`pane-${btn.dataset.tab}`);
+          if (targetPane) targetPane.classList.add('active');
+          // Auto-expand drawer if user taps a tab while minimized
+          if (bottomDrawer.classList.contains('collapsed')) {
+            bottomDrawer.classList.remove('collapsed');
+            collapseBtn.textContent = '▾';
+          }
         });
       });
 
-      // Collapse Drawer
-      const collapseBtn = document.getElementById('collapse-btn');
-      const bottomDrawer = document.getElementById('bottom-drawer');
       collapseBtn.addEventListener('click', () => {
         const isCollapsed = bottomDrawer.classList.toggle('collapsed');
         collapseBtn.textContent = isCollapsed ? '▴' : '▾';
       });
 
-      // Photo Upload
-      document.getElementById('photo-input').addEventListener('change', (e) => {
+      // Photo Upload (Reliable cross-browser trigger for iOS Safari & Android Chrome)
+      const photoInput = document.getElementById('photo-input');
+      const welcomeCard = document.getElementById('welcome-upload-card');
+
+      function openPhotoPicker() {
+        photoInput.value = '';
+        photoInput.click();
+      }
+
+      document.getElementById('upload-photo-btn').addEventListener('click', openPhotoPicker);
+      document.getElementById('welcome-upload-btn').addEventListener('click', openPhotoPicker);
+      document.getElementById('welcome-dismiss-btn').addEventListener('click', () => {
+        welcomeCard.classList.add('hidden');
+      });
+
+      photoInput.addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
+        welcomeCard.classList.add('hidden');
         const url = URL.createObjectURL(file);
         loadReferenceImage(url, true);
       });
@@ -1915,6 +2228,9 @@
           state.userScale = 1.0;
           state.panX = 0;
           state.panY = 0;
+          state.imgFlipH = false;
+          state.imgFlipV = false;
+          state.imgRot = 0;
           state.isManualFocal = false;
           state.isSettingTarget = false;
           zoomSlider.value = 100;
@@ -1924,7 +2240,7 @@
           syncTargetButtonsUI();
           updateCropFrameLayout();
           if (isUserUpload) {
-            showToast('Reference loaded — tap Target to pin subject or Auto-Balance');
+            showToast('Photo loaded — tap Target to pin subject or Auto-Balance');
           }
         };
         refImg.src = src;
@@ -1960,22 +2276,26 @@
       const peekBtn = document.getElementById('peek-btn');
       const peekText = document.getElementById('peek-text');
       let peekDownTime = 0;
+      let peekWasActiveOnDown = false;
 
-      peekBtn.addEventListener('pointerdown', () => {
+      peekBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
         peekDownTime = Date.now();
-        state.isPeeking = true;
-        peekBtn.classList.add('active');
-        peekText.textContent = 'Peeking';
-        applyImageTransform();
+        peekWasActiveOnDown = state.isPeeking;
+        if (!peekWasActiveOnDown) {
+          state.isPeeking = true;
+          peekBtn.classList.add('active');
+          peekText.textContent = 'Hidden';
+          applyImageTransform();
+        }
       });
 
       peekBtn.addEventListener('pointerup', () => {
         const elapsed = Date.now() - peekDownTime;
-        // If held > 220ms, release restores image; if quick tap, toggle persistent peek
-        if (elapsed > 220) {
+        if (peekWasActiveOnDown || elapsed > 220) {
           state.isPeeking = false;
           peekBtn.classList.remove('active');
-          peekText.textContent = 'Peek';
+          peekText.textContent = '👁 Blink';
           applyImageTransform();
         }
       });
@@ -1986,8 +2306,27 @@
         state.isLocked = !state.isLocked;
         lockBtn.classList.toggle('active', state.isLocked);
         document.getElementById('lock-icon').textContent = state.isLocked ? '🔒' : '🔓';
-        document.getElementById('lock-label').textContent = state.isLocked ? 'Locked' : 'Unlocked';
+        document.getElementById('lock-label').textContent = state.isLocked ? 'Locked' : 'Lock';
         showToast(state.isLocked ? 'Position locked for sketching' : 'Position unlocked');
+      });
+
+      // Image Flip / Rotate Controls (Trace Tab)
+      document.getElementById('img-flip-h-btn').addEventListener('click', () => {
+        if (state.isLocked) return showToast('Unlock reference first');
+        state.imgFlipH = !state.imgFlipH;
+        applyImageTransform();
+      });
+
+      document.getElementById('img-flip-v-btn').addEventListener('click', () => {
+        if (state.isLocked) return showToast('Unlock reference first');
+        state.imgFlipV = !state.imgFlipV;
+        applyImageTransform();
+      });
+
+      document.getElementById('img-rot-btn').addEventListener('click', () => {
+        if (state.isLocked) return showToast('Unlock reference first');
+        state.imgRot = (state.imgRot + 90) % 360;
+        applyImageTransform();
       });
 
       // Fit to Frame
@@ -1996,6 +2335,9 @@
         state.userScale = 1.0;
         state.panX = 0;
         state.panY = 0;
+        state.imgFlipH = false;
+        state.imgFlipV = false;
+        state.imgRot = 0;
         zoomSlider.value = 100;
         zoomVal.textContent = '100%';
         applyImageTransform();
@@ -2029,13 +2371,12 @@
         });
       });
 
-      // Portrait / Landscape Frame Toggle
-      const orientBtn = document.getElementById('orient-btn');
-      orientBtn.addEventListener('click', () => {
-        state.frameOrientation = state.frameOrientation === 'portrait' ? 'landscape' : 'portrait';
-        orientBtn.textContent = state.frameOrientation === 'portrait' ? 'Portrait ▯' : 'Landscape ▭';
-        updateCropFrameLayout();
+      // Portrait / Landscape Frame Orientation Buttons (Top HUD + Compose Tab)
+      hudOrientBtn.addEventListener('click', () => {
+        setFrameOrientation(state.frameOrientation === 'portrait' ? 'landscape' : 'portrait');
       });
+      orientPortraitBtn.addEventListener('click', () => setFrameOrientation('portrait'));
+      orientLandscapeBtn.addEventListener('click', () => setFrameOrientation('landscape'));
 
       // Guide Mode Cycle
       const guideModes = [
@@ -2064,20 +2405,17 @@
       document.getElementById('flip-v-btn').addEventListener('click', () => {
         state.spiralFlipV = !state.spiralFlipV;
         renderCompositionOverlay();
-        applyImageTransform();
-      });
-
-      document.getElementById('rotate-spiral-btn').addEventListener('click', () => {
-        state.spiralRot = (state.spiralRot + 90) % 360;
-        renderCompositionOverlay();
-        applyImageTransform();
-      });
-
-      // Quadrant Grid Buttons
+      // Quadrant Grid Buttons & Step Controls
       document.querySelectorAll('[data-grid]').forEach(btn => {
         btn.addEventListener('click', () => setGridMode(Number(btn.dataset.grid)));
       });
 
+      document.getElementById('prev-tile-btn').addEventListener('click', () => {
+        selectTile(state.activeTile - 1);
+      });
+      document.getElementById('next-tile-btn').addEventListener('click', () => {
+        selectTile(state.activeTile + 1);
+      });
       document.getElementById('exit-tile-btn').addEventListener('click', () => setGridMode(1));
 
       // Registration Crosshairs Toggle
@@ -2086,14 +2424,17 @@
         state.showCrosshairs = !state.showCrosshairs;
         crosshairsBtn.classList.toggle('active', state.showCrosshairs);
         crosshairsLayer.classList.toggle('active', state.showCrosshairs);
+        showToast(state.showCrosshairs ? 'Corner registration marks ON' : 'Corner registration marks OFF');
       });
 
       // Tile Overlap Toggle
       const overlapBtn = document.getElementById('overlap-btn');
       overlapBtn.addEventListener('click', () => {
         state.tileOverlap = !state.tileOverlap;
+        overlapBtn.classList.toggle('active', state.tileOverlap);
         overlapBtn.textContent = `10% Tile Overlap: ${state.tileOverlap ? 'ON' : 'OFF'}`;
         applyImageTransform();
+        showToast(state.tileOverlap ? '10% tile seam overlap enabled' : '10% tile seam overlap disabled');
       });
 
       // Camera Controls
@@ -2138,6 +2479,9 @@
       // 15. INITIALIZATION & RESIZE HANDLER
       // ==========================================
       window.addEventListener('resize', updateCropFrameLayout);
+      window.addEventListener('orientationchange', () => {
+        setTimeout(updateCropFrameLayout, 120);
+      });
 
       // Start camera & load initial sample painting
       initCamera();
