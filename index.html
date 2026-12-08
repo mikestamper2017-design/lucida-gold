@@ -352,7 +352,7 @@
     }
 
     #drawer-body {
-      max-height: 176px;
+      max-height: 192px;
       overflow-y: auto;
       padding: 8px 12px 10px 12px;
       border-top: 1px solid rgba(255, 255, 255, 0.07);
@@ -468,7 +468,7 @@
       <!-- Empty State Card -->
       <div id="empty-prompt">
         <h2>Project Reference &amp; Fibonacci Guide</h2>
-        <p>Load a photo from your library to get a suggested Fibonacci layout and trace over your paper or canvas.</p>
+        <p>Load a photo from your library to get a suggested Fibonacci layout, block value shapes, and live tracing.</p>
         <button type="button" class="btn btn-gold" style="width:100%; height:38px;" data-action="upload-photo">Choose Photo from Library</button>
       </div>
 
@@ -505,13 +505,21 @@
         <!-- TRACE TAB -->
         <div class="tab-panel active" id="panel-trace">
           <div class="control-row">
-            <span class="row-caption">Suggested Layout &amp; Override Controls</span>
+            <span class="row-caption">Suggested Layout &amp; Spiral Guides</span>
             <button type="button" class="btn btn-gold" data-action="re-suggest">✦ Re-Suggest Layout</button>
             <button type="button" class="btn" data-action="reset-transform">↺ Center Fit</button>
-            <button type="button" class="btn" id="btn-spiral-toggle" data-action="toggle-spiral">🌀 Spiral: On</button>
+            <button type="button" class="btn active" id="btn-spiral-toggle" data-action="toggle-spiral">🌀 Spiral: On</button>
           </div>
           <div class="control-row">
-            <span class="status-note" id="layout-hint">Photos automatically get a suggested focal anchor, spiral sweep, and crop on load. Drag, zoom, or tap <strong>⌖ Target</strong> anytime to override.</span>
+            <span class="row-caption">Block Shape &amp; Value Simplification Overlay</span>
+            <button type="button" class="btn" id="btn-block-toggle" data-action="toggle-block-overlay">◼ Block Values: Off</button>
+            <button type="button" class="btn active" data-action="set-value-steps" data-steps="3">3-Value Notan</button>
+            <button type="button" class="btn" data-action="set-value-steps" data-steps="4">4-Value</button>
+            <button type="button" class="btn" data-action="set-value-steps" data-steps="5">5-Value</button>
+            <button type="button" class="btn" id="btn-block-size" data-action="cycle-block-size">Blocks: Med</button>
+          </div>
+          <div class="control-row">
+            <span class="status-note" id="layout-hint">Block Values simplifies tonal masses and big shapes for your canvas size. Drag, zoom, or tap <strong>⌖ Target</strong> anytime to override.</span>
           </div>
         </div>
 
@@ -563,6 +571,12 @@
 
   <script>
     (function () {
+      const BLOCK_SIZES = [
+        { key: 'fine', label: 'Fine', cols: 36 },
+        { key: 'med', label: 'Med', cols: 22 },
+        { key: 'bold', label: 'Bold Masses', cols: 13 }
+      ];
+
       const state = {
         img: null,
         imgWidth: 0,
@@ -578,7 +592,11 @@
         showSpiral: true,
         spiralFlipH: false,
         spiralFlipV: false,
-        spiralRot: 0, // 0, 90, 180, 270
+        spiralRot: 0,
+        // Block shape & value simplification overlay
+        showBlockValues: false,
+        valueSteps: 3, // 3 (Notan), 4, or 5
+        blockSizeIndex: 1, // 0: Fine, 1: Med, 2: Bold Masses
         // Photo transform relative to frame center
         panX: 0,
         panY: 0,
@@ -618,6 +636,10 @@
       const framePill = document.getElementById('frame-pill');
       const cameraStatus = document.getElementById('camera-status');
       const layoutHint = document.getElementById('layout-hint');
+
+      // Offscreen buffer for sampling block value masses
+      const sampleCanvas = document.createElement('canvas');
+      const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
 
       function resizeCanvas() {
         const rect = stage.getBoundingClientRect();
@@ -715,17 +737,14 @@
         };
       }
 
-      // Analyze image visual salience (edge contrast + saturation + gentle center weight)
       function analyzePhotoSalience(img) {
         try {
           const w = 72;
           const h = 72;
-          const sampleCanvas = document.createElement('canvas');
-          const sCtx = sampleCanvas.getContext('2d');
           sampleCanvas.width = w;
           sampleCanvas.height = h;
-          sCtx.drawImage(img, 0, 0, w, h);
-          const data = sCtx.getImageData(0, 0, w, h).data;
+          sampleCtx.drawImage(img, 0, 0, w, h);
+          const data = sampleCtx.getImageData(0, 0, w, h).data;
 
           const lumaGrid = new Float32Array(w * h);
           for (let i = 0; i < w * h; i++) {
@@ -746,8 +765,6 @@
               const idx = i * 4;
               const r = data[idx], g = data[idx + 1], b = data[idx + 2];
               const sat = Math.max(r, g, b) - Math.min(r, g, b);
-
-              // Local gradient contrast
               const gx = Math.abs(lumaGrid[i + 1] - lumaGrid[i - 1]);
               const gy = Math.abs(lumaGrid[i + w] - lumaGrid[i - w]);
               const edge = gx + gy;
@@ -784,7 +801,6 @@
         }
       }
 
-      // Prior-to-sketch default layout suggestion based on uploaded photo
       function applySuggestedDefaultLayout() {
         if (!state.img) {
           photoInput.click();
@@ -798,7 +814,6 @@
         state.suggestedFocalPoint = { ...salience };
         state.subjectTarget = { ...salience };
 
-        // Orient spiral sweep to complement where the focal anchor sits
         state.spiralRot = 0;
         state.spiralFlipH = salience.x < 0.5;
         state.spiralFlipV = salience.y > 0.5;
@@ -806,9 +821,7 @@
         const frame = getCompositionFrame();
         const eye = getSpiralEyeInFrame(frame);
 
-        // Suggest a balanced scale (1.12x gives breathing room to shift without exposing edges)
-        const suggestedScale = 1.12;
-        state.scale = suggestedScale;
+        state.scale = 1.12;
 
         const imgAspect = state.imgWidth / state.imgHeight;
         const frameAspect = frame.w / frame.h;
@@ -824,11 +837,10 @@
         const w = baseW * state.scale;
         const h = baseH * state.scale;
 
-        // Place suggested subject near the Golden Eye while keeping photo comfortably inside frame
         const targetOffsetX = (state.subjectTarget.x - 0.5) * w;
         const targetOffsetY = (state.subjectTarget.y - 0.5) * h;
-        let desiredPanX = (eye.x - targetOffsetX) - (frame.x + frame.w / 2);
-        let desiredPanY = (eye.y - targetOffsetY) - (frame.y + frame.h / 2);
+        const desiredPanX = (eye.x - targetOffsetX) - (frame.x + frame.w / 2);
+        const desiredPanY = (eye.y - targetOffsetY) - (frame.y + frame.h / 2);
 
         const maxPanX = Math.max(0, (w - frame.w) / 2);
         const maxPanY = Math.max(0, (h - frame.h) / 2);
@@ -836,8 +848,107 @@
         state.panY = Math.max(-maxPanY, Math.min(maxPanY, desiredPanY));
 
         state.hasSuggestedLayout = true;
-        layoutHint.innerHTML = '<strong>Suggested Default Applied:</strong> Focal anchor &amp; spiral aligned to photo. Drag, zoom, or tap <strong>⌖ Target</strong> to override.';
         render();
+      }
+
+      // Draw simplified tonal value blocks over the composition frame
+      function drawBlockValueOverlay(frame, pRect) {
+        if (!state.img || !state.showBlockValues || state.blinkHidden || state.opacity <= 0) return;
+
+        const blockSpec = BLOCK_SIZES[state.blockSizeIndex] || BLOCK_SIZES[1];
+        const cols = blockSpec.cols;
+        const cellSize = Math.max(8, frame.w / cols);
+        const gridCols = Math.max(2, Math.ceil(frame.w / cellSize));
+        const gridRows = Math.max(2, Math.ceil(frame.h / cellSize));
+
+        sampleCanvas.width = gridCols;
+        sampleCanvas.height = gridRows;
+        sampleCtx.clearRect(0, 0, gridCols, gridRows);
+
+        // Map photo draw rect relative to composition frame into the small block grid
+        const relX = ((pRect.x - frame.x) / frame.w) * gridCols;
+        const relY = ((pRect.y - frame.y) / frame.h) * gridRows;
+        const relW = (pRect.w / frame.w) * gridCols;
+        const relH = (pRect.h / frame.h) * gridRows;
+
+        sampleCtx.drawImage(state.img, relX, relY, relW, relH);
+        const pixels = sampleCtx.getImageData(0, 0, gridCols, gridRows).data;
+
+        const steps = state.valueSteps;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(frame.x, frame.y, frame.w, frame.h);
+        ctx.clip();
+        ctx.globalAlpha = Math.min(0.95, Math.max(0.35, state.opacity + 0.15));
+
+        for (let r = 0; r < gridRows; r++) {
+          for (let c = 0; c < gridCols; c++) {
+            const idx = (r * gridCols + c) * 4;
+            const red = pixels[idx];
+            const green = pixels[idx + 1];
+            const blue = pixels[idx + 2];
+            const alpha = pixels[idx + 3];
+
+            const bx = frame.x + c * cellSize;
+            const by = frame.y + r * cellSize;
+
+            if (alpha < 15) {
+              ctx.fillStyle = 'rgba(28, 32, 40, 0.75)';
+              ctx.fillRect(bx, by, cellSize + 0.5, cellSize + 0.5);
+              continue;
+            }
+
+            const luma = 0.299 * red + 0.587 * green + 0.114 * blue;
+            const bucket = Math.min(steps - 1, Math.floor((luma / 256) * steps));
+            const quantizedTone = steps === 1
+              ? 128
+              : Math.round(28 + (bucket / (steps - 1)) * 212);
+
+            ctx.fillStyle = `rgb(${quantizedTone}, ${quantizedTone}, ${quantizedTone})`;
+            ctx.fillRect(bx, by, cellSize + 0.5, cellSize + 0.5);
+          }
+        }
+
+        // Subtle mass boundary lines so big shape blocks read cleanly
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 0.75;
+        for (let r = 0; r < gridRows; r++) {
+          for (let c = 0; c < gridCols; c++) {
+            const idx = (r * gridCols + c) * 4;
+            const luma = 0.299 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.114 * pixels[idx + 2];
+            const bHere = Math.min(steps - 1, Math.floor((luma / 256) * steps));
+
+            const bx = frame.x + c * cellSize;
+            const by = frame.y + r * cellSize;
+
+            if (c + 1 < gridCols) {
+              const rIdx = (r * gridCols + (c + 1)) * 4;
+              const rLuma = 0.299 * pixels[rIdx] + 0.587 * pixels[rIdx + 1] + 0.114 * pixels[rIdx + 2];
+              const bRight = Math.min(steps - 1, Math.floor((rLuma / 256) * steps));
+              if (bHere !== bRight) {
+                ctx.beginPath();
+                ctx.moveTo(bx + cellSize, by);
+                ctx.lineTo(bx + cellSize, by + cellSize);
+                ctx.stroke();
+              }
+            }
+
+            if (r + 1 < gridRows) {
+              const dIdx = ((r + 1) * gridCols + c) * 4;
+              const dLuma = 0.299 * pixels[dIdx] + 0.587 * pixels[dIdx + 1] + 0.114 * pixels[dIdx + 2];
+              const bDown = Math.min(steps - 1, Math.floor((dLuma / 256) * steps));
+              if (bHere !== bDown) {
+                ctx.beginPath();
+                ctx.moveTo(bx, by + cellSize);
+                ctx.lineTo(bx + cellSize, by + cellSize);
+                ctx.stroke();
+              }
+            }
+          }
+        }
+
+        ctx.restore();
       }
 
       function drawFibonacciSpiral(frame, eye) {
@@ -998,26 +1109,36 @@
           ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
           ctx.fillRect(0, 0, rect.width, rect.height);
 
-          if (state.img && !state.blinkHidden && state.opacity > 0) {
+          if (state.img) {
             const pRect = getPhotoDrawRect(baseFrame);
             const relX = (pRect.x - tileLeft) / tw;
             const relY = (pRect.y - tileTop) / th;
             const relW = pRect.w / tw;
             const relH = pRect.h / th;
+            const mappedPhotoRect = {
+              x: drawX + relX * drawW,
+              y: drawY + relY * drawH,
+              w: relW * drawW,
+              h: relH * drawH
+            };
 
-            ctx.save();
-            ctx.beginPath();
-            ctx.rect(drawX, drawY, drawW, drawH);
-            ctx.clip();
-            ctx.globalAlpha = state.opacity;
-            ctx.drawImage(
-              state.img,
-              drawX + relX * drawW,
-              drawY + relY * drawH,
-              relW * drawW,
-              relH * drawH
-            );
-            ctx.restore();
+            if (!state.blinkHidden && state.opacity > 0) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(drawX, drawY, drawW, drawH);
+              ctx.clip();
+              ctx.globalAlpha = state.opacity;
+              ctx.drawImage(
+                state.img,
+                mappedPhotoRect.x,
+                mappedPhotoRect.y,
+                mappedPhotoRect.w,
+                mappedPhotoRect.h
+              );
+              ctx.restore();
+            }
+
+            drawBlockValueOverlay(activeFrame, mappedPhotoRect);
           }
 
           ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
@@ -1050,15 +1171,18 @@
           ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
           ctx.fillRect(0, 0, rect.width, rect.height);
 
-          if (state.img && !state.blinkHidden && state.opacity > 0) {
+          if (state.img) {
             const pRect = getPhotoDrawRect(baseFrame);
-            ctx.save();
-            ctx.beginPath();
-            ctx.rect(baseFrame.x, baseFrame.y, baseFrame.w, baseFrame.h);
-            ctx.clip();
-            ctx.globalAlpha = state.opacity;
-            ctx.drawImage(state.img, pRect.x, pRect.y, pRect.w, pRect.h);
-            ctx.restore();
+            if (!state.blinkHidden && state.opacity > 0) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(baseFrame.x, baseFrame.y, baseFrame.w, baseFrame.h);
+              ctx.clip();
+              ctx.globalAlpha = state.opacity;
+              ctx.drawImage(state.img, pRect.x, pRect.y, pRect.w, pRect.h);
+              ctx.restore();
+            }
+            drawBlockValueOverlay(baseFrame, pRect);
           }
 
           ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
@@ -1122,7 +1246,6 @@
             const ny = Math.max(0.05, Math.min(0.95, (py - pRect.y) / pRect.h));
             state.subjectTarget = { x: nx, y: ny };
             state.hasSuggestedLayout = false;
-            layoutHint.innerHTML = '<strong>Custom Focal Pin Set:</strong> Move or zoom photo to align your chosen subject with the Golden Eye.';
             render();
             return;
           }
@@ -1212,7 +1335,6 @@
             state.imgWidth = img.naturalWidth || img.width;
             state.imgHeight = img.naturalHeight || img.height;
             emptyPrompt.classList.add('hidden');
-            // Automatically apply default layout suggestion prior to sketching
             applySuggestedDefaultLayout();
           };
           img.src = ev.target.result;
@@ -1406,6 +1528,47 @@
             state.showSpiral = !state.showSpiral;
             btn.textContent = state.showSpiral ? '🌀 Spiral: On' : '🌀 Spiral: Off';
             btn.classList.toggle('active', state.showSpiral);
+            render();
+            break;
+          }
+
+          case 'toggle-block-overlay': {
+            state.showBlockValues = !state.showBlockValues;
+            btn.textContent = state.showBlockValues ? '◼ Block Values: On' : '◼ Block Values: Off';
+            btn.classList.toggle('active', state.showBlockValues);
+            if (!state.img) {
+              layoutHint.textContent = 'Load a photo first to view simplified value blocks.';
+            }
+            render();
+            break;
+          }
+
+          case 'set-value-steps': {
+            const steps = Number(btn.dataset.steps) || 3;
+            state.valueSteps = steps;
+            document.querySelectorAll('[data-action="set-value-steps"]').forEach((el) => {
+              el.classList.toggle('active', Number(el.dataset.steps) === steps);
+            });
+            if (!state.showBlockValues) {
+              state.showBlockValues = true;
+              const toggleBtn = document.getElementById('btn-block-toggle');
+              toggleBtn.textContent = '◼ Block Values: On';
+              toggleBtn.classList.add('active');
+            }
+            render();
+            break;
+          }
+
+          case 'cycle-block-size': {
+            state.blockSizeIndex = (state.blockSizeIndex + 1) % BLOCK_SIZES.length;
+            const spec = BLOCK_SIZES[state.blockSizeIndex];
+            btn.textContent = `Blocks: ${spec.label}`;
+            if (!state.showBlockValues) {
+              state.showBlockValues = true;
+              const toggleBtn = document.getElementById('btn-block-toggle');
+              toggleBtn.textContent = '◼ Block Values: On';
+              toggleBtn.classList.add('active');
+            }
             render();
             break;
           }
